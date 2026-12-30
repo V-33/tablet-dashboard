@@ -32,7 +32,20 @@ For Fully with PLUS: turn on the JavaScript interface and file uploads in its se
 - **Classes**: add each course with attended and held so far, then the weekly class times.
 - **Settings**: choose your town, the minimum attendance and when standby starts.
 
-### 4. Link Google Calendar and Tasks (optional)
+### 4. Import from VTOP (VIT Chennai)
+
+You sign in to VTOP yourself, in Chrome. The dashboard never sees your password.
+
+1. In the dashboard: **Classes > Import from VTOP > Copy bookmark**.
+2. In Chrome, bookmark any page. Edit that bookmark: name it `Dashboard` and replace its address with what you copied.
+3. Open VTOP and sign in. Tap the address bar, type `Dashboard` and pick the bookmark. Tap **Send to the dashboard**.
+4. The dashboard opens with what it found. Check it and tap **Import**. If it does not open, tap **Copy** instead and paste in **Import from VTOP**.
+
+If the bookmark does nothing, open the timetable, attendance or exam page in VTOP, copy all of it, and paste that. Do the same again whenever VTOP changes. Importing twice adds nothing twice, and keeps your topics, minimums and notes.
+
+The bookmark asks VTOP for the timetable, attendance and exam pages of the newest semester with a timetable. It sends nothing to any other site. This is not an official VTOP feature, so check important exam times on VTOP itself.
+
+### 5. Link Google Calendar and Tasks (optional)
 
 Google can refuse a normal sign-in inside kiosk browsers. So a small script in your own Google account does the reading, and the tablet asks it with a key. Do this on a computer.
 
@@ -44,9 +57,13 @@ Google can refuse a normal sign-in inside kiosk browsers. So a small script in y
 
 "Anyone" is needed because the tablet does not sign in. Someone would need both the address and the 64-character key to get an answer. The script can read your calendar and change your default task list, and nothing else. Run `makeKey` again to lock out the old key.
 
-### 5. Look after the battery
+### 6. Look after the battery
 
 Do not leave it on the charger all day. Set a smart plug to a few short charging periods, and keep the charge between about 20% and 80%. The dashboard asks you to unplug at 80% and plug in at 20%.
+
+## Exam mode
+
+Turn it on in **Exams**. Home then shows the next exam with its date and time, and on the day the time and venue in large type. Below it are the topics left to cover, the topics left to revise, and the notes linked to that course. Tap a topic when you have covered it, and again when you have revised it. Tap an exam at the bottom to look ahead. A reminder comes an hour before.
 
 ## Standby
 

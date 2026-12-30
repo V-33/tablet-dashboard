@@ -1,18 +1,25 @@
 // The one place screens read from and write to.
-import { entriesFor, unmarkedClasses, dayKey } from './schedule.js';
+import { entriesFor, dayKey } from './schedule.js';
 import { courseStats } from './attendance.js';
 import { applyQueue, sync, checkBridgeUrl } from './google.js';
+import { examEnd } from './exams.js';
 import { getWeather } from './weather.js';
+import { newId } from './ids.js';
 import { now, addDays } from './clock.js';
 
-export const newId = () => [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export { newId } from './ids.js';
 
 export function makeModel(store, { online = true } = {}) {
   let busy = false;
   const m = {
     store, problem: '', weatherProblem: '',
     linked: () => checkBridgeUrl(store.bridge.url) && !!store.bridge.key,
-    entries: (day) => entriesFor(day, { slots: store.state.slots, courses: store.state.courses, events: store.cache.events }),
+    entries(day) {
+      const names = new Map(store.state.courses.map((c) => [c.id, c.name]));
+      const exams = store.state.exams.map((x) => ({ id: `exam:${x.id}`, title: `${names.get(x.courseId) || ''} exam`.trim(), place: x.venue, start: `${x.date}T${x.start}`, end: x.end ? `${x.date}T${x.end}` : +examEnd(x) }));
+      return entriesFor(day, { slots: store.state.slots, courses: store.state.courses, events: [...store.cache.events, ...exams] })
+        .map((e) => (String(e.id).startsWith('exam:') ? { ...e, kind: 'exam' } : e));
+    },
     markOf: (id) => store.state.marks.find((x) => x.id === id)?.status || '',
     mark(entry, status) {
       const rest = store.state.marks.filter((x) => x.id !== entry.id);
@@ -20,10 +27,12 @@ export function makeModel(store, { online = true } = {}) {
       store.save('state', { marks: rest });
     },
     stats: (course) => courseStats(course, store.state.marks, store.state.defaultMin),
+    // Imported attendance already counts the days before countedTo.
+    needsMark: (e, t = now()) => e.kind === 'class' && e.end <= t && !m.markOf(e.id) && !(store.state.courses.find((c) => c.id === e.courseId)?.countedTo > dayKey(e.start)),
     // Classes from the last week that nobody marked, newest first.
     unmarked() {
       const t = now(); const out = [];
-      for (let i = 0; i < 7; i++) out.push(...unmarkedClasses(m.entries(addDays(t, -i)), t, store.state.marks).reverse());
+      for (let i = 0; i < 7; i++) out.push(...m.entries(addDays(t, -i)).filter((e) => m.needsMark(e, t)).reverse());
       return out;
     },
     // With Google linked the list is Google Tasks plus waiting changes. Without it, the list lives here.

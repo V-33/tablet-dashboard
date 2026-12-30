@@ -111,3 +111,61 @@ test('fit: shrinks only small landscape windows', () => {
   assert.equal(fitScale(1280, 800), 1); assert.equal(fitScale(800, 1280), 1);
   assert.equal(fitScale(1536, 592), 0.8); assert.equal(fitScale(590, 500), 0.5);
 });
+
+import { upcoming, dayWord, progress, readDate, readTimes, readExamTable, notesFor } from '../js/exams.js';
+test('exams: next one stays until it ends', () => {
+  const x = [{ id: 'b', date: '2027-01-05', start: '14:00', end: '17:00' }, { id: 'a', date: '2027-01-04', start: '09:30', end: '' }];
+  assert.deepEqual(upcoming(x, new Date(2027, 0, 1)).map((e) => e.id), ['a', 'b']);
+  assert.deepEqual(upcoming(x, new Date(2027, 0, 4, 12, 0)).map((e) => e.id), ['a', 'b']);
+  assert.deepEqual(upcoming(x, new Date(2027, 0, 4, 12, 31)).map((e) => e.id), ['b']);
+  assert.equal(dayWord('2027-01-01', new Date(2026, 11, 31, 23)), 'Tomorrow');
+});
+test('exams: topics and notes per course', () => {
+  const p = progress([{ courseId: 'c', step: 0 }, { courseId: 'c', step: 1 }, { courseId: 'c', step: 2 }, { courseId: 'd', step: 0 }], 'c');
+  assert.deepEqual([p.all, p.cover.length, p.revise.length, p.done.length], [3, 1, 1, 1]);
+  assert.equal(notesFor([{ title: 'maths sheet' }, { title: 'x', courseId: 'c' }, { title: 'Maths', courseId: 'z' }], { id: 'c', name: 'Maths' }).length, 2);
+});
+test('exams: dates and times as sites write them', () => {
+  assert.equal(readDate('04-Jan-2027'), '2027-01-04'); assert.equal(readDate('4th January, 2027'), '2027-01-04');
+  assert.equal(readDate('04/01/2027'), '2027-01-04'); assert.equal(readDate('31/02/2027'), ''); assert.equal(readDate('2027-01-04'), '2027-01-04');
+  assert.deepEqual(readTimes('09:30 AM - 12:30 PM'), ['09:30', '12:30']); assert.deepEqual(readTimes('2:00 - 5:00 PM'), ['14:00', '17:00']);
+  assert.deepEqual(readTimes('11:00 - 1:00 PM'), ['11:00', '13:00']); assert.deepEqual(readTimes('14:00'), ['14:00']);
+});
+test('exams: pasted tables', () => {
+  const a = readExamTable('S.No\tCourse Code\tCourse Title\tSlot\tExam Date\tReporting Time\tExam Time\tVenue\tSeat No.\n1\tCS101\tOperating Systems\tA1\t04-Jan-2027\t09:15 AM\t09:30 AM - 12:30 PM\tSJT 401\t23\n2\tMA201\tMaths\tB1\tTBA\t\t\t\t');
+  assert.deepEqual(a.exams, [{ name: 'Operating Systems', date: '2027-01-04', start: '09:30', end: '12:30', venue: 'SJT 401', seat: '23', code: 'CS101' }]); assert.equal(a.skipped.length, 1);
+  assert.equal(readExamTable('CS101\tPhysics\t05/01/2027\t2:00 - 5:00 PM\tMain Hall').exams[0].venue, 'Main Hall');
+  assert.equal(readExamTable('hello').exams.length, 0);
+});
+
+import { readVtop, applyVtop, tablesFromText, bookmark, fromVtop } from '../js/vtop.js';
+// Shaped like VTOP's pages as the open-source VIT Chennai app reads them. The data is made up.
+const GRID = [['THEORY', 'Start', '08:00', '08:55', 'Lunch', '14:00'], ['End', '08:50', '09:45', 'Lunch', '14:50'], ['LAB', 'Start', '08:00', '08:50', 'Lunch', '02:00'], ['End', '08:50', '09:40', 'Lunch', '02:50'],
+  ['MON', 'THEORY', 'A1-BCSE303L-TH-AB1-408-ALL', 'F1', 'Lunch', 'A2'], ['LAB', 'L1', 'L2', 'Lunch', 'L31'],
+  ['TUE', 'THEORY', 'B1', 'G1', 'Lunch', 'B2'], ['LAB', 'L7-BCSE303P-LO-AB2-203-ALL', 'L8-BCSE303P-LO-AB2-203-ALL', 'Lunch', 'L37-BPHY101P-LO-AB3-1-ALL']];
+const LIST = [['Sl.No', 'Class Group', 'Course', 'L T P J C', 'Category', 'Slot - Venue', 'Faculty Details'], ['1', 'General', 'BCSE303L - Operating Systems ( Theory Only )', '3 0 0 0 3.0', 'PC', 'A1+TA1 - AB1-408', 'X - SCOPE'], ['2', 'General', 'BCSE303P - Operating Systems Lab ( Lab Only )', '0 0 2 0 1.0', 'PC', 'L7+L8 - AB2-203', 'X - SCOPE']];
+const ATT = [['Sl.No', 'Course Detail', 'Class Detail', 'Faculty Detail', 'Attended Classes', 'Total Classes', 'Attendance Percentage'], ['1', 'BCSE303L - Operating Systems - Theory Only', 'CH1 - A1+TA1 - AB1-408', 'X', '20', '25', '80'], ['2', 'BCSE303P - Operating Systems Lab - Lab Only', 'CH2 - L7+L8 - AB2-203', 'X', '9', '10', '90']];
+const EXAM = [['S.No.', 'Course Code', 'Course Title', 'Course Type', 'Class ID', 'Slot', 'Exam Date', 'Exam Session', 'Reporting Time', 'Exam Time', 'Venue', 'Seat Location', 'Seat No.'], ['FAT'],
+  ['1', 'BCSE303L', 'Operating Systems', 'TH', 'CH1', 'A1+TA1', '04-Jan-2027', 'FN', '09:15 AM', '09:30 AM - 12:30 PM', 'AB1-408', 'R3C2', '14'], ['2', 'BMAT202L', 'Probability', 'TH', 'CH5', 'B1', '', '', '', '-', '-', '-', '-']];
+test('VTOP: timetable, titles, attendance and exams', () => {
+  const g = readVtop([GRID, LIST, ATT, EXAM]);
+  assert.deepEqual(g.slots.map((s) => [s.code, s.lab, s.day, s.start, s.end, s.room]), [['BCSE303L', false, 1, 480, 530, 'AB1 408'], ['BCSE303P', true, 2, 480, 580, 'AB2 203'], ['BPHY101P', true, 2, 840, 890, 'AB3 1']]);
+  assert.equal(g.titles.BCSE303L, 'Operating Systems'); assert.equal(g.titles.BCSE303P, 'Operating Systems Lab');
+  assert.deepEqual(g.attendance.map((a) => [a.code, a.lab, a.attended, a.held]), [['BCSE303L', false, 20, 25], ['BCSE303P', true, 9, 10]]);
+  assert.deepEqual(g.exams, [{ name: 'Operating Systems', date: '2027-01-04', start: '09:30', end: '12:30', venue: 'AB1-408', seat: 'R3C2, 14', code: 'BCSE303L', label: 'FAT' }]); assert.equal(g.skipped, 1);
+});
+test('VTOP: importing twice changes nothing, and keeps what was set by hand', () => {
+  const empty = { courses: [{ id: 'mine', name: 'operating systems', min: 80 }], slots: [{ id: 'hand', courseId: 'mine', day: 5, start: '10:00', end: '11:00' }], marks: [{ id: 'hand@2026-12-20', courseId: 'mine', status: 'missed' }, { id: 'hand@2026-12-30', courseId: 'mine', status: 'missed' }], exams: [] };
+  const g = readVtop(tablesFromText(`TDV1${JSON.stringify([GRID, LIST, ATT, EXAM])}`));
+  const one = applyVtop(empty, g, '2026-12-30'), two = applyVtop({ ...empty, ...one }, g, '2026-12-30');
+  assert.deepEqual(two, one);
+  const os = one.courses.find((c) => c.code === 'BCSE303L'); assert.equal(os.id, 'mine'); assert.equal(os.min, 80); assert.equal(os.startHeld, 25);
+  assert.deepEqual(one.courses.map((c) => c.name), ['operating systems', 'Operating Systems Lab', 'BPHY101P Lab']);
+  assert.deepEqual(one.marks.map((m) => m.id), ['hand@2026-12-30']); assert.ok(one.slots.some((s) => s.id === 'hand')); assert.equal(one.exams[0].courseId, 'mine');
+  assert.equal(empty.courses[0].code, undefined); // the saved state is not changed in place
+});
+test('VTOP: the bookmark only talks to VTOP', () => {
+  const code = decodeURIComponent(bookmark('https://me.test/dash/')); assert.ok(code.startsWith('javascript:(async function'));
+  assert.deepEqual([...code.matchAll(/https?:\/\/[^'"`]+/g)].map((m) => m[0]), ['https://me.test/dash/']); assert.ok(!/passw|captcha/i.test(code));
+  assert.ok(fromVtop('https://vtopcc.vit.ac.in')); for (const bad of ['https://vtopcc.vit.ac.in.evil.com', 'http://vtopcc.vit.ac.in', 'https://evilvtop.vit.ac.in.x', 'null']) assert.ok(!fromVtop(bad));
+});

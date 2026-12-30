@@ -1,7 +1,7 @@
 import { h, s, button, countTo, calm } from './ui.js';
 import { makeDial } from './dial.js';
 import { now, hhmm, span, shortDate, DAYS } from './clock.js';
-import { nowNext, dayKey, parseWhen, unmarkedClasses } from './schedule.js';
+import { nowNext, dayKey, parseWhen } from './schedule.js';
 import { missText, toneColor, newId } from './model.js';
 import { saveNote } from './notes-db.js';
 import { eventSheet } from './calendar.js';
@@ -54,7 +54,7 @@ export function homeScreen({ model, go, notify }) {
 
   function drawNow(entries, t) {
     const { now: cur, next: nx, progress } = nowNext(entries, t);
-    const waiting = unmarkedClasses(entries, t, store.state.marks).at(-1);
+    const waiting = entries.filter((e) => model.needsMark(e, t)).at(-1);
     const lastClass = entries.filter((e) => e.kind === 'class' && e.end <= t).at(-1);
     target = cur?.kind === 'class' ? cur : !cur ? waiting || lastClass || null : null;
     const shown = cur || target;
@@ -99,7 +99,7 @@ export function homeScreen({ model, go, notify }) {
     if (!entries.length) return todayList.replaceChildren(h('div', { class: 'empty' }, h('p', { class: 'dim' }, store.state.slots.length || model.linked() ? 'Nothing on today.' : 'Add your timetable, or link Google Calendar in Settings.'), store.state.slots.length || model.linked() ? '' : button('Add classes', () => go('classes'))));
     todayList.replaceChildren(...entries.map((e) => {
       const live = !e.allDay && e.start <= t && e.end > t, past = !e.allDay && e.end <= t, m = model.markOf(e.id);
-      const side = m ? [m[0].toUpperCase() + m.slice(1), { attended: 'good', missed: 'warn', cancelled: 'dim' }[m]] : e.kind === 'class' && past ? ['Mark', 'acc'] : [e.place, 'dim'];
+      const side = m ? [m[0].toUpperCase() + m.slice(1), { attended: 'good', missed: 'warn', cancelled: 'dim' }[m]] : model.needsMark(e, t) ? ['Mark', 'acc'] : [e.place, 'dim'];
       return h('button', { type: 'button', class: `ev ${live ? 'live' : past ? 'past' : ''}`, onclick: () => eventSheet(model, e) }, spanEl('t', e.allDay ? 'Day' : hhmm(e.start)), spanEl('n', e.title), spanEl(`s ${side[1]}`, side[0]));
     }));
   }

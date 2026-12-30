@@ -1,5 +1,6 @@
 import { h, button, sheet, confirmSheet } from './ui.js';
 import { DAYS, hhmm, shortDate } from './clock.js';
+import { importSheet } from './import-sheet.js';
 import { missText, newId } from './model.js';
 
 const field = (label, props) => { const input = h('input', { class: 'field', ...props }); return { input, el: h('label', null, label, input) }; };
@@ -9,7 +10,7 @@ export function classesScreen({ model, notify }) {
   const { store } = model;
   const courseList = h('section', { class: 'panel pad scroll' }), right = h('section', { class: 'panel pad scroll' });
   const addSlot = button('Add class time', () => slotSheet());
-  const el = h('div', { class: 'page rise' }, h('header', null, h('h1', null, 'Classes'), button('Add course', () => courseSheet()), addSlot), h('div', { class: 'two' }, courseList, right));
+  const el = h('div', { class: 'page rise' }, h('header', null, h('h1', null, 'Classes'), button('Import from VTOP', () => importSheet({ model, notify })), button('Add course', () => courseSheet()), addSlot), h('div', { class: 'two' }, courseList, right));
 
   function courseSheet(c = {}) {
     sheet(c.id ? 'Edit course' : 'Add course', (close) => {
@@ -18,13 +19,13 @@ export function classesScreen({ model, notify }) {
       const att = field('Attended so far', { ...n, value: c.startAttended ?? '' }), held = field('Held so far', { ...n, value: c.startHeld ?? '' });
       const err = h('p', { class: 'warn', role: 'alert' });
       const save = () => {
-        const next = { id: c.id || newId(), name: name.input.value.trim(), min: num(min), total: num(total), startAttended: num(att) || 0, startHeld: num(held) || 0 };
+        const next = { ...c, id: c.id || newId(), name: name.input.value.trim(), min: num(min), total: num(total), startAttended: num(att) || 0, startHeld: num(held) || 0 };
         if (!next.name) { err.textContent = 'Give the course a name.'; return; }
         if (next.startAttended > next.startHeld) { err.textContent = 'Attended cannot be more than held.'; return; }
         if (next.min > 100) next.min = 100;
         store.save('state', { courses: c.id ? store.state.courses.map((x) => (x.id === c.id ? next : x)) : [...store.state.courses, next] }); close();
       };
-      const remove = () => { close(); confirmSheet(`Delete ${c.name}?`, 'Its class times and attendance go too. This cannot be undone.', 'Delete', () => store.save('state', { courses: store.state.courses.filter((x) => x.id !== c.id), slots: store.state.slots.filter((x) => x.courseId !== c.id), marks: store.state.marks.filter((x) => x.courseId !== c.id) })); };
+      const remove = () => { close(); confirmSheet(`Delete ${c.name}?`, 'Its class times, attendance, exams and topics go too. This cannot be undone.', 'Delete', () => store.save('state', { courses: store.state.courses.filter((x) => x.id !== c.id), slots: store.state.slots.filter((x) => x.courseId !== c.id), marks: store.state.marks.filter((x) => x.courseId !== c.id), exams: store.state.exams.filter((x) => x.courseId !== c.id), topics: store.state.topics.filter((x) => x.courseId !== c.id) })); };
       return h('div', { class: 'form' }, name.el, h('div', { class: 'pair' }, att.el, held.el), min.el, total.el, h('p', { class: 'dim' }, 'Classes you mark here are added to the "so far" numbers.'), err,
         h('div', { class: 'acts' }, c.id ? button('Delete', remove, 'danger push') : h('span', { class: 'push' }), button('Cancel', close), button('Save', save, 'main')));
     });

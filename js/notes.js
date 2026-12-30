@@ -23,7 +23,7 @@ export async function importFile(file) {
   return note;
 }
 
-export function notesScreen({ notify }) {
+export function notesScreen({ notify, model, wanted }) {
   let notes = [], current = null, clean = () => {}, gone = false, timer = 0, pending = null, openRun = 0;
   const list = h('section', { class: 'panel pad scroll' }), view = h('section', { class: 'panel viewer' });
   const input = h('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: () => bring([...input.files]) });
@@ -48,7 +48,9 @@ export function notesScreen({ notify }) {
     clean(); clean = () => {}; current = n; drawList();
     if (!n) return view.replaceChildren(h('p', { class: 'dim pad' }, 'Pick a note, or start a new one.'));
     const title = h('input', { class: 'field title', value: n.title, placeholder: 'Title', 'aria-label': 'Title', oninput: () => { n.title = title.value; later(n); } });
-    const bar = h('div', { class: 'row' }, title), del = button('Delete', () => remove(n), 'danger');
+    const about = h('select', { class: 'field about', 'aria-label': 'Course', onchange: () => { n.courseId = about.value; later(n); } }, h('option', { value: '' }, 'No course'), model.store.state.courses.map((c) => h('option', { value: c.id }, c.name)));
+    about.value = n.courseId || ''; if (about.selectedIndex < 0) about.value = '';
+    const bar = h('div', { class: 'row' }, title, about), del = button('Delete', () => remove(n), 'danger');
     if (n.kind === 'text') {
       const text = h('textarea', { class: 'field', placeholder: 'Write here', 'aria-label': 'Note', oninput: () => { n.text = text.value; later(n); } }); text.value = n.text;
       bar.append(del); return view.replaceChildren(bar, text);
@@ -89,6 +91,6 @@ export function notesScreen({ notify }) {
     const z = button('Zoom in', () => { zoom = zoom === 1 ? 2 : 1; z.textContent = zoom === 1 ? 'Zoom in' : 'Fit'; draw(); });
     bar.append(z, button('Back', turn(-1)), where, button('Next', turn(1))); await draw();
   }
-  listNotes().then((l) => { if (!gone) { notes = l; drawList(); if (!current) show(notes[0] || null); } }).catch(() => { list.replaceChildren(h('p', { class: 'warn' }, 'Notes cannot be opened in this browser.')); });
+  listNotes().then((l) => { if (!gone) { notes = l; drawList(); if (!current) show(notes.find((n) => n.id === wanted) || notes[0] || null); } }).catch(() => { list.replaceChildren(h('p', { class: 'warn' }, 'Notes cannot be opened in this browser.')); });
   return { el, update() {}, leave() { gone = true; openRun++; clean(); flush(); } };
 }
