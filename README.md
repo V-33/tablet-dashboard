@@ -38,8 +38,8 @@ You sign in to VTOP yourself, in Chrome. The dashboard never sees your password.
 
 1. In the dashboard: **Classes > Import from VTOP > Copy bookmark**.
 2. In Chrome, bookmark any page. Edit that bookmark: name it `Dashboard` and replace its address with what you copied.
-3. Open VTOP and sign in. Tap the address bar, type `Dashboard` and pick the bookmark. Tap **Copy for the dashboard**.
-4. Back in **Import from VTOP**, paste, check what was found, and tap **Import**.
+3. Open VTOP and sign in. Tap the address bar, type `Dashboard` and pick the bookmark. Tap **Send to the dashboard**.
+4. The dashboard opens with what it found. Check it and tap **Import**. If it does not open, tap **Copy** instead and paste in **Import from VTOP**.
 
 If the bookmark does nothing, open the timetable, attendance or exam page in VTOP, copy all of it, and paste that. Do the same again whenever VTOP changes. Importing twice adds nothing twice, and keeps your topics, minimums and notes.
 

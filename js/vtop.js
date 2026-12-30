@@ -98,10 +98,10 @@ export function tablesFromText(text) {
 }
 
 /* The bookmark. It runs in your own VTOP tab after you have signed in, asks VTOP for the same three
-   pages you could open from the menu, and offers the tables for copying. It sends nothing anywhere else
+   pages you could open from the menu, and hands the tables to your own dashboard when you tap. It sends nothing anywhere else
    and does not touch the password or the captcha. */
 /* c8 ignore start */
-async function reader() {
+async function reader(home) {
   const say = document.createElement('div');
   say.style.cssText = 'position:fixed;z-index:2147483647;left:50%;top:20px;transform:translateX(-50%);background:#111;color:#fff;font:18px sans-serif;padding:18px 24px;border-radius:16px;box-shadow:0 8px 40px #0008';
   document.body.append(say); say.textContent = 'Reading VTOP';
@@ -121,10 +121,27 @@ async function reader() {
     let out = null, name = '';
     for (const t of terms) { const d = await ask('processViewTimeTable', { semesterSubId: t.value }); if (d.querySelector('#timeTableStyle')) { out = tables(d); name = t.textContent.trim(); for (const p of ['processViewStudentAttendance', 'examinations/doSearchExamScheduleForStudent']) { try { out.push(...tables(await ask(p, { semesterSubId: t.value }))); } catch { name += ', one page missing'; } } break; } }
     if (!out) throw new Error('No timetable found in the latest semesters.');
-    const b = document.createElement('button'); b.textContent = 'Copy for the dashboard'; b.style.cssText = 'font:18px sans-serif;margin-left:16px;padding:10px 18px;border:0;border-radius:20px;background:#ff8a3a;color:#111';
+    const b = document.createElement('button'); b.textContent = 'Copy'; b.style.cssText = 'font:18px sans-serif;margin-left:16px;padding:10px 18px;border:0;border-radius:20px;background:#ff8a3a;color:#111';
+    const send = b.cloneNode(true); send.textContent = 'Send to the dashboard';
+    send.onclick = () => {
+      const to = new URL(home).origin, w = window.open(`${home}#import`, '_blank');
+      const hear = (e) => { if (e.source !== w || e.origin !== to || e.data !== 'td-ready') return; removeEventListener('message', hear); w.postMessage(`TDV1${JSON.stringify(out)}`, to); say.textContent = 'Sent to the dashboard.'; setTimeout(() => say.remove(), 4000); };
+      if (w) addEventListener('message', hear); else say.append(' The new tab was blocked. Use Copy.');
+    };
     b.onclick = async () => { await navigator.clipboard.writeText(`TDV1${JSON.stringify(out)}`); say.textContent = 'Copied. Paste it in the dashboard.'; setTimeout(() => say.remove(), 4000); };
-    say.textContent = name; say.append(b);
+    say.textContent = name; say.append(send, b);
   } catch (e) { say.textContent = e.message; setTimeout(() => say.remove(), 7000); }
 }
 /* c8 ignore stop */
-export const bookmark = () => `javascript:${encodeURIComponent(`(${reader})()`)}`;
+export const bookmark = (home) => `javascript:${encodeURIComponent(`(${reader})(${JSON.stringify(home)})`)}`;
+
+// The other half: a dashboard tab opened by the bookmark says it is ready and takes one message, from VTOP only.
+export const fromVtop = (origin) => /^https:\/\/vtop\w*\.vit\.ac\.in$/.test(origin);
+export function receive(use) {
+  if (location.hash !== '#import') return;
+  history.replaceState(null, '', location.pathname);
+  const from = window.opener; if (!from) return;
+  const hear = (e) => { if (e.source !== from || !fromVtop(e.origin) || typeof e.data !== 'string' || e.data.length > 2e6) return; removeEventListener('message', hear); window.opener = null; use(e.data); };
+  addEventListener('message', hear);
+  from.postMessage('td-ready', '*'); // says nothing private, so any opener may hear it
+}

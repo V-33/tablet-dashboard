@@ -4,7 +4,8 @@ import { dayKey, parseWhen } from './schedule.js';
 import { readVtop, applyVtop, tablesFrom, tablesFromText, bookmark } from './vtop.js';
 import { readExamTable, examsToState } from './exams.js';
 
-export function importSheet({ model, notify }) {
+export function importSheet({ model, notify }, given = '') {
+  const home = location.origin + location.pathname;
   const { store } = model;
   sheet('Import from VTOP', (close) => {
     const text = h('textarea', { class: 'field', rows: 3, 'aria-label': 'Paste here', placeholder: 'Paste here' });
@@ -32,10 +33,11 @@ export function importSheet({ model, notify }) {
       try { const tables = plain.startsWith('TDV1') || !html ? tablesFromText(plain) : tablesFrom(html); look(tables.length ? tables : tablesFromText(plain), plain); } catch { look([], ''); }
     });
     text.addEventListener('input', () => { try { look(tablesFromText(text.value), text.value); } catch { look([], ''); } });
+    if (given) { try { look(tablesFromText(given), given); } catch { look([], ''); } }
     function save() { store.save('state', next); close(); notify('Imported from VTOP', { stay: 3000 }); }
-    const copy = button('Copy bookmark', async () => { try { await navigator.clipboard.writeText(bookmark()); copy.textContent = 'Copied'; } catch { text.value = bookmark(); text.select(); } });
+    const copy = button('Copy bookmark', async () => { try { await navigator.clipboard.writeText(bookmark(home)); copy.textContent = 'Copied'; } catch { text.value = bookmark(home); text.select(); } });
     return h('div', { class: 'form' },
-      h('p', { class: 'dim' }, 'Sign in to VTOP in Chrome yourself, tap the bookmark, then copy and paste here. Without the bookmark, copy the timetable, attendance or exam page and paste them one at a time. Your password never comes here.'),
-      text, out, h('div', { class: 'acts' }, h('span', { class: 'push' }, copy), button('Cancel', close), ok));
+      h('p', { class: 'dim' }, given ? 'This is what VTOP sent. Check it, then import.' : 'Sign in to VTOP in Chrome and use the bookmark. It sends everything here. Without the bookmark, copy the timetable, attendance or exam page and paste them one at a time. Your password never comes here.'),
+      given ? '' : text, out, h('div', { class: 'acts' }, h('span', { class: 'push' }, given ? '' : copy), button('Cancel', close), ok));
   });
 }

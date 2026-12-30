@@ -138,7 +138,7 @@ test('exams: pasted tables', () => {
   assert.equal(readExamTable('hello').exams.length, 0);
 });
 
-import { readVtop, applyVtop, tablesFromText, bookmark } from '../js/vtop.js';
+import { readVtop, applyVtop, tablesFromText, bookmark, fromVtop } from '../js/vtop.js';
 // Shaped like VTOP's pages as the open-source VIT Chennai app reads them. The data is made up.
 const GRID = [['THEORY', 'Start', '08:00', '08:55', 'Lunch', '14:00'], ['End', '08:50', '09:45', 'Lunch', '14:50'], ['LAB', 'Start', '08:00', '08:50', 'Lunch', '02:00'], ['End', '08:50', '09:40', 'Lunch', '02:50'],
   ['MON', 'THEORY', 'A1-BCSE303L-TH-AB1-408-ALL', 'F1', 'Lunch', 'A2'], ['LAB', 'L1', 'L2', 'Lunch', 'L31'],
@@ -165,6 +165,7 @@ test('VTOP: importing twice changes nothing, and keeps what was set by hand', ()
   assert.equal(empty.courses[0].code, undefined); // the saved state is not changed in place
 });
 test('VTOP: the bookmark only talks to VTOP', () => {
-  const code = decodeURIComponent(bookmark()); assert.ok(code.startsWith('javascript:(async function'));
-  assert.deepEqual([...code.matchAll(/https?:\/\/[^'"`]+/g)], []); assert.ok(!/passw|captcha/i.test(code));
+  const code = decodeURIComponent(bookmark('https://me.test/dash/')); assert.ok(code.startsWith('javascript:(async function'));
+  assert.deepEqual([...code.matchAll(/https?:\/\/[^'"`]+/g)].map((m) => m[0]), ['https://me.test/dash/']); assert.ok(!/passw|captcha/i.test(code));
+  assert.ok(fromVtop('https://vtopcc.vit.ac.in')); for (const bad of ['https://vtopcc.vit.ac.in.evil.com', 'http://vtopcc.vit.ac.in', 'https://evilvtop.vit.ac.in.x', 'null']) assert.ok(!fromVtop(bad));
 });

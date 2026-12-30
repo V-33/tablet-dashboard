@@ -10,6 +10,8 @@ import { calendarScreen } from './calendar.js';
 import { notesScreen } from './notes.js';
 import { classesScreen } from './classes.js';
 import { examHome, examsScreen } from './exam-screens.js';
+import { receive } from './vtop.js';
+import { importSheet } from './import-sheet.js';
 import { settingsScreen } from './settings.js';
 
 export function start({ storage, online = true } = {}) {
@@ -78,7 +80,7 @@ export function start({ storage, online = true } = {}) {
 
   root.classList.toggle('calm', !store.state.effects);
   keepFitted(document.getElementById('app'));
-  open(); current.ignite?.(); power.start(); tick();
+  open(); if (online) receive((text) => { power.wake(); importSheet(ctx, text); }); current.ignite?.(); power.start(); tick();
   return { store, model, power, tick };
 }
 if (!globalThis.DASH_DEMO) {
