@@ -106,3 +106,8 @@ test('sw.js matches the app files (run npm run sw after a change)', () => {
   assert.ok(sw.includes(hash.digest('hex').slice(0, 12)));
   for (const f of readdirSync(new URL('js', root))) assert.ok(files.includes(`js/${f}`), f);
 });
+import { fitScale } from '../js/fit.js';
+test('fit: shrinks only small landscape windows', () => {
+  assert.equal(fitScale(1280, 800), 1); assert.equal(fitScale(800, 1280), 1);
+  assert.equal(fitScale(1536, 592), 0.8); assert.equal(fitScale(590, 500), 0.5);
+});

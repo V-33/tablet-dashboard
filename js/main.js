@@ -4,6 +4,7 @@ import { makePower } from './power.js';
 import { h, s, icon, banner } from './ui.js';
 import { now, hhmm, span } from './clock.js';
 import { dueReminders } from './schedule.js';
+import { keepFitted } from './fit.js';
 import { homeScreen } from './home.js';
 import { calendarScreen } from './calendar.js';
 import { notesScreen } from './notes.js';
@@ -74,6 +75,7 @@ export function start({ storage, online = true } = {}) {
   addEventListener('storage', (e) => { if (e.key?.startsWith('td.')) location.reload(); });
 
   root.classList.toggle('calm', !store.state.effects);
+  keepFitted(document.getElementById('app'));
   open(); current.ignite?.(); power.start(); tick();
   return { store, model, power, tick };
 }
