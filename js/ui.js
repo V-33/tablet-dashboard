@@ -16,6 +16,7 @@ export const s = (tag, props, ...kids) => build(document.createElementNS(SVG, ta
 const ICONS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', notes: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
   classes: 'M4 20V10M10 20V4M16 20v-8M21 20H3', exams: 'M5 4h14v16H5zM8 9l1.5 1.5 3-3M8 15l1.5 1.5 3-3M15 9.500h1.500M15 15.500h1.500',
+  bell: 'M6 17h12l-1.500-2.500V10a4.500 4.500 0 00-9 0v4.500zM10.500 20h3',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5', off: 'M12 3v9M6.500 6.500a8 8 0 1011 0',
 };
 export const icon = (name) => s('svg', { 'aria-hidden': 'true', width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, s('path', { d: ICONS[name] }));

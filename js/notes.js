@@ -1,6 +1,7 @@
 import { h, button, confirmSheet } from './ui.js';
 import { listNotes, getFile, deleteNote, saveNote, keepSafe } from './notes-db.js';
 import { newId } from './model.js';
+import { takePicture } from './tablet.js';
 
 const MAX_EDGE = 2560, MAX_MB = 100;
 async function shrink(blob, edge, always) {
@@ -12,43 +13,54 @@ async function shrink(blob, edge, always) {
 }
 const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
 
-export async function importFile(file) {
+export async function importFile(file, courseId = '') {
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !file.type.startsWith('image/')) throw new Error('is not a PDF or a picture');
   if (file.size > MAX_MB * 1e6) throw new Error(`is larger than ${MAX_MB} MB`);
   const blob = pdf ? file : await shrink(file, MAX_EDGE);
   const thumb = pdf ? '' : await dataUrl(await shrink(blob, 144, true));
-  const note = { id: newId(), kind: pdf ? 'pdf' : 'image', title: file.name.replace(/\.[^.]+$/, ''), text: '', thumb, size: blob.size, changed: Date.now() };
+  const note = { id: newId(), kind: pdf ? 'pdf' : 'image', title: file.name.replace(/\.[^.]+$/, ''), text: '', thumb, courseId, size: blob.size, changed: Date.now() };
   await saveNote(note, new Blob([blob], { type: pdf ? 'application/pdf' : blob.type })); keepSafe();
   return note;
 }
 
-export function notesScreen({ notify, model, wanted }) {
+export function notesScreen({ notify, model, wanted, wantedCourse }) {
   let notes = [], current = null, clean = () => {}, gone = false, timer = 0, pending = null, openRun = 0;
   const list = h('section', { class: 'panel pad scroll' }), view = h('section', { class: 'panel viewer' });
   const input = h('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: () => bring([...input.files]) });
-  const el = h('div', { class: 'page rise' }, h('header', null, h('h1', null, 'Notes'), input, button('Import PDF or picture', () => input.click()), button('New note', fresh, 'main')), h('div', { class: 'notes' }, list, view));
+  const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: () => { bring([...camera.files]); camera.value = ''; } }); // browsers only; the app has its own
+  const courses = model.store.state.courses, known = (n) => (courses.some((c) => c.id === n.courseId) ? n.courseId : '');
+  // Which subject is listed. New notes and pictures go into it.
+  const pick = h('select', { class: 'field', 'aria-label': 'Show subject', onchange: () => { notesScreen.pick = pick.value; const first = listed()[0]; if (current && !listed().includes(current)) show(first || null); else drawList(); } },
+    h('option', { value: 'all' }, 'All subjects'), courses.map((c) => h('option', { value: c.id }, c.name)), h('option', { value: '' }, 'No subject'));
+  const choose = (v) => { pick.value = v; if (pick.selectedIndex < 0) pick.value = 'all'; notesScreen.pick = pick.value; };
+  choose(wantedCourse || (notesScreen.pick ?? 'all')); pick.hidden = !courses.length;
+  const subject = () => (pick.value === 'all' ? '' : pick.value), listed = () => (pick.value === 'all' ? notes : notes.filter((n) => known(n) === pick.value));
+  const el = h('div', { class: 'page rise' }, h('header', null, h('h1', null, 'Notes'), input, camera, button('Take picture', () => takePicture(subject(), camera)), button('Import PDF or picture', () => input.click()), button('New note', fresh, 'main')), h('div', { class: 'notes' }, list, view));
 
   const flush = async () => { clearTimeout(timer); const n = pending; pending = null; if (n) try { await saveNote(n); } catch { notify('The note could not be saved. Storage may be full.'); } };
   const later = (n) => { n.changed = Date.now(); pending = n; clearTimeout(timer); timer = setTimeout(flush, 500); drawList(); };
-  async function fresh() { await flush(); const n = { id: newId(), kind: 'text', title: '', text: '', changed: Date.now() }; notes.unshift(n); show(n); view.querySelector('textarea')?.focus(); }
+  async function fresh() { await flush(); const n = { id: newId(), kind: 'text', title: '', text: '', courseId: subject(), changed: Date.now() }; notes.unshift(n); show(n); view.querySelector('textarea')?.focus(); }
   async function bring(files) {
     input.value = '';
-    for (const f of files) { try { const n = await importFile(f); notes.unshift(n); show(n); } catch (e) { notify(`${f.name} ${/^is /.test(e.message) ? e.message : 'could not be opened'}.`); } }
+    for (const f of files) { try { const n = await importFile(f, subject()); notes.unshift(n); show(n); } catch (e) { notify(`${f.name} ${/^is /.test(e.message) ? e.message : 'could not be opened'}.`); } }
   }
   const nameOf = (n) => n.title || n.text.trim().split('\n')[0].slice(0, 60) || 'New note';
   function drawList() {
-    list.replaceChildren(...(notes.length ? notes.map((n) => h('button', { type: 'button', class: 'item', 'aria-current': n === current ? 'true' : null, onclick: () => show(n) },
-      n.thumb ? h('img', { src: n.thumb, alt: '' }) : h('span', { class: 'ph' }, n.kind === 'pdf' ? 'PDF' : 'Text'), h('span', { class: 'g' }, h('div', { class: 'n' }, nameOf(n)), h('div', { class: 'dim' }, new Date(n.changed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))))) : [h('p', { class: 'dim' }, 'No notes yet. They stay on this tablet.')]));
+    const shown = listed(), item = (n) => h('button', { type: 'button', class: 'item', 'aria-current': n === current ? 'true' : null, onclick: () => show(n) },
+      n.thumb ? h('img', { src: n.thumb, alt: '' }) : h('span', { class: 'ph' }, n.kind === 'pdf' ? 'PDF' : 'Text'), h('span', { class: 'g' }, h('div', { class: 'n' }, nameOf(n)), h('div', { class: 'dim' }, new Date(n.changed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))));
+    const groups = [...courses.map((c) => [c.name, shown.filter((n) => known(n) === c.id)]), ['No subject', shown.filter((n) => !known(n))]].filter(([, l]) => l.length);
+    const heads = pick.value === 'all' && groups.some(([name]) => name !== 'No subject');
+    list.replaceChildren(pick, ...(shown.length ? groups.flatMap(([name, l]) => [heads ? h('h3', null, name) : '', ...l.map(item)]).filter(Boolean) : [h('p', { class: 'dim pad' }, notes.length ? 'No notes for this subject yet.' : 'No notes yet. They stay on this tablet.')]));
   }
-  const remove = (n) => confirmSheet('Delete this note?', 'This cannot be undone.', 'Delete', async () => { pending = null; clearTimeout(timer); await deleteNote(n.id); notes = notes.filter((x) => x !== n); show(notes[0] || null); });
+  const remove = (n) => confirmSheet('Delete this note?', 'This cannot be undone.', 'Delete', async () => { pending = null; clearTimeout(timer); await deleteNote(n.id); notes = notes.filter((x) => x !== n); show(listed()[0] || null); });
   async function show(n) {
     const run = ++openRun; if (pending && pending !== n) await flush();
     if (run !== openRun) return;
     clean(); clean = () => {}; current = n; drawList();
     if (!n) return view.replaceChildren(h('p', { class: 'dim pad' }, 'Pick a note, or start a new one.'));
     const title = h('input', { class: 'field title', value: n.title, placeholder: 'Title', 'aria-label': 'Title', oninput: () => { n.title = title.value; later(n); } });
-    const about = h('select', { class: 'field about', 'aria-label': 'Course', onchange: () => { n.courseId = about.value; later(n); } }, h('option', { value: '' }, 'No course'), model.store.state.courses.map((c) => h('option', { value: c.id }, c.name)));
+    const about = h('select', { class: 'field about', 'aria-label': 'Subject', onchange: () => { n.courseId = about.value; if (!listed().includes(n)) choose('all'); later(n); } }, h('option', { value: '' }, 'No subject'), courses.map((c) => h('option', { value: c.id }, c.name)));
     about.value = n.courseId || ''; if (about.selectedIndex < 0) about.value = '';
     const bar = h('div', { class: 'row' }, title, about), del = button('Delete', () => remove(n), 'danger');
     if (n.kind === 'text') {
@@ -91,6 +103,6 @@ export function notesScreen({ notify, model, wanted }) {
     const z = button('Zoom in', () => { zoom = zoom === 1 ? 2 : 1; z.textContent = zoom === 1 ? 'Zoom in' : 'Fit'; draw(); });
     bar.append(z, button('Back', turn(-1)), where, button('Next', turn(1))); await draw();
   }
-  listNotes().then((l) => { if (!gone) { notes = l; drawList(); if (!current) show(notes.find((n) => n.id === wanted) || notes[0] || null); } }).catch(() => { list.replaceChildren(h('p', { class: 'warn' }, 'Notes cannot be opened in this browser.')); });
+  listNotes().then((l) => { if (!gone) { notes = l; const open = notes.find((n) => n.id === wanted); if (open && !listed().includes(open)) choose('all'); drawList(); if (!current) show(open || listed()[0] || null); } }).catch(() => { list.replaceChildren(h('p', { class: 'warn' }, 'Notes cannot be opened in this browser.')); });
   return { el, update() {}, leave() { gone = true; openRun++; clean(); flush(); } };
 }

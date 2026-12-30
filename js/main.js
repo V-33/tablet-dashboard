@@ -4,16 +4,17 @@ import { makePower } from './power.js';
 import { h, s, icon, banner } from './ui.js';
 import { now, hhmm, span } from './clock.js';
 import { dueReminders } from './schedule.js';
+import { dueNow } from './reminders.js';
 import { keepFitted } from './fit.js';
 import { homeScreen } from './home.js';
 import { calendarScreen } from './calendar.js';
-import { notesScreen } from './notes.js';
+import { notesScreen, importFile } from './notes.js';
 import { classesScreen } from './classes.js';
 import { examHome, examsScreen } from './exam-screens.js';
 import { receive } from './vtop.js';
 import { importSheet } from './import-sheet.js';
 import { settingsScreen } from './settings.js';
-import { tablet, watchUpdates } from './tablet.js';
+import { tablet, watchUpdates, watchPictures } from './tablet.js';
 
 export function start({ storage, online = true } = {}) {
   const store = openStore(storage), model = makeModel(store, { online });
@@ -35,7 +36,7 @@ export function start({ storage, online = true } = {}) {
     onWake() { open(); current.ignite?.(); tick(); },
     onSleep() { document.getElementById('banner').replaceChildren(); current?.leave?.(); main.replaceChildren(); current = null; setTimeout(() => updates?.onSleep(), 1500); }, // free the screen's memory
   });
-  const ctx = { model, go, notify: banner, power, wanted: '', openNote(id) { ctx.wanted = id; go('notes'); } };
+  const ctx = { model, go, notify: banner, power, wanted: '', wantedCourse: '', openNote(id) { ctx.wanted = id; go('notes'); }, openCourse(id) { ctx.wantedCourse = id || ''; go('notes'); } };
 
   const tabs = Object.entries(screens).map(([k, [label]]) => h('button', { type: 'button', 'data-k': k, onclick: () => go(k) }, icon(k), label));
   rail.append(...tabs, h('button', { type: 'button', class: 'last', onclick: () => power.sleep({ manual: true }) }, s('svg', { width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: 'M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z' })), 'Standby'),
@@ -43,7 +44,7 @@ export function start({ storage, online = true } = {}) {
 
   function open() {
     name = screens[location.hash.slice(1)] ? location.hash.slice(1) : 'home';
-    current?.leave?.(); current = screens[name][1](ctx); ctx.wanted = '';
+    current?.leave?.(); current = screens[name][1](ctx); ctx.wanted = ctx.wantedCourse = '';
     tabs.forEach((b) => (b.dataset.k === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     main.replaceChildren(current.el); current.update();
   }
@@ -54,7 +55,7 @@ export function start({ storage, online = true } = {}) {
   let timer, minute = '', synced = 0;
   function remind(t) {
     const lead = store.state.remindMinutes, all = model.entries(t); if (!lead) return;
-    const due = [...dueReminders(all.filter((e) => e.kind !== 'exam'), t, lead, reminded), ...dueReminders(all.filter((e) => e.kind === 'exam'), t, Math.max(60, lead), reminded)]; // an hour for exams
+    const due = [...dueReminders(all.filter((e) => e.kind !== 'exam' && !String(e.id).startsWith('own:')), t, lead, reminded), ...dueReminders(all.filter((e) => e.kind === 'exam'), t, Math.max(60, lead), reminded)]; // an hour for exams
     for (const e of due) {
       reminded.add(e.id);
       if (power.dark()) continue; // Screen off means nothing lights it up again
@@ -62,11 +63,20 @@ export function start({ storage, online = true } = {}) {
       banner(`${e.title} in ${span(e.start - t)}${e.place ? `, ${e.place}` : ''}`, { stay: 60000 });
     }
   }
+  // Your own reminders. With Screen off they wait on the dashboard until you wake it; the app rings by itself.
+  function ownReminders(t) {
+    if (power.dark()) return;
+    const due = dueNow(model.reminders(), t, store.cache.reminded); if (!due.length) return;
+    model.reminded(due); power.wake(); current?.pulse?.(); banner(due.map((r) => (r.text === 'To-do' ? r.title : `${r.title}, ${r.text}`)).join('; '), { stay: 300000 });
+  }
+  let sent = '', sending;
+  const handOver = () => { const list = JSON.stringify(model.reminders().filter((r) => r.at > Date.now() - 120000).slice(0, 60)); if (list !== sent && tablet()?.setReminders) { sent = list; tablet().setReminders(list); } };
+  store.onChange(() => { clearTimeout(sending); sending = setTimeout(handOver, 300); });
   function tick() {
     clearTimeout(timer);
     const t = now(), key = hhmm(t);
     if (key !== minute) {
-      minute = key; remind(t); if (!power.asleep()) current?.update();
+      minute = key; remind(t); ownReminders(t); if (!power.asleep()) current?.update();
       const every = power.asleep() || power.battery.plugged === false ? 30 : 10;
       if (t - synced >= every * 60000 && !document.hidden) { synced = +t; model.sync(); model.weather(); }
     }
@@ -83,7 +93,8 @@ export function start({ storage, online = true } = {}) {
   keepFitted(document.getElementById('app'));
   open(); if (online) receive((text) => { power.wake(); importSheet(ctx, text); }); current.ignite?.(); power.start(); tick();
   addEventListener('td-vtop', (e) => { power.wake(); importSheet(ctx, e.detail); });
-  updates = watchUpdates({ power, notify: banner }); tablet()?.ready();
+  updates = watchUpdates({ power, notify: banner }); tablet()?.ready(); handOver();
+  watchPictures(async (file, courseId) => { power.wake(); try { ctx.openNote((await importFile(file, courseId)).id); } catch { banner('The picture could not be saved. Storage may be full.'); } });
   return { store, model, power, tick };
 }
 if (!globalThis.DASH_DEMO) {

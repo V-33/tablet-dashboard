@@ -51,6 +51,16 @@ Do not leave it on the charger all day. Set a smart plug to a few short charging
 
 Import from VTOP also reads the academic calendar for General Semester. Holidays and non-instructional days show no classes and ask for no attendance. A working Saturday with, say, Friday day order shows Friday's timetable. To change a day yourself, tap its date in **Calendar**. That choice stays when you import again. Import again when the university changes its calendar.
 
+## Your own events and reminders
+
+**Calendar > Add**, or a tap on an empty spot, adds an event. Tap it to change or delete it. The bell beside a to-do sets a reminder for it. Events and reminders stay on the tablet and are in your backups. They do not go to Google.
+
+At the time, the dashboard wakes from standby and shows the reminder. When the screen is off or another app is open, Android shows a notification with sound, also after a restart. That needs app version 1.2. In a browser, reminders appear only while the page is open.
+
+## Notes by subject
+
+Choose a subject above the list in **Notes** to see only its notes. New notes, pictures and imports then go into that subject, and you can change it beside the title. Exam mode shows the notes of the exam's subject. **Take picture** opens the camera. The picture goes straight into Notes and is not put in the gallery.
+
 ## Exam mode
 
 Turn it on in **Exams**. Home then shows the next exam with its date and time, and on the day the time and venue in large type. Below it are the topics left to cover, the topics left to revise, and the notes linked to that course. Tap a topic when you have covered it, and again when you have revised it. Tap an exam at the bottom to look ahead. A reminder comes an hour before.

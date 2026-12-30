@@ -1,10 +1,11 @@
-import { h, s, button, countTo, calm } from './ui.js';
+import { h, s, button, icon, countTo, calm } from './ui.js';
 import { makeDial } from './dial.js';
 import { now, hhmm, span, shortDate, DAYS } from './clock.js';
 import { nowNext, dayKey, parseWhen } from './schedule.js';
 import { missText, toneColor, newId } from './model.js';
 import { saveNote } from './notes-db.js';
 import { eventSheet } from './calendar.js';
+import { todoSheet, todoReminder, whenText } from './reminders.js';
 
 export function greeting(t) {
   const x = t.getHours();
@@ -106,20 +107,22 @@ export function homeScreen({ model, go, notify }) {
 
   let taskKey = '';
   function drawTasks(t) {
-    const tasks = model.tasks(), k = JSON.stringify(tasks.map((x) => [x.id, x.title, x.due])) + dayKey(t);
+    const tasks = model.tasks(), k = JSON.stringify(tasks.map((x) => [x.id, x.title, x.due, x.done, todoReminder(x, store.state.todoReminders)?.at])) + dayKey(t);
     set(left, tasks.length ? `${tasks.filter((x) => !x.done).length} left` : '');
     if (k !== taskKey) {
       const before = new Set([...taskList.children].map((n) => n.dataset.id)), first = !taskKey; taskKey = k;
       const soon = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1));
       taskList.replaceChildren(...(tasks.length ? tasks.map((x) => {
-        const row = h('button', { type: 'button', class: 'task', 'data-id': x.id, onclick: () => model.toggleTask(model.tasks().find((y) => y.id === x.id) || x) },
+        const find = () => model.tasks().find((y) => y.id === x.id) || x, at = !x.done && todoReminder(x, store.state.todoReminders)?.at, set = at > t - 60000 ? whenText(new Date(at), t) : '';
+        const row = h('div', { class: 'taskrow', 'data-id': x.id }, h('button', { type: 'button', class: 'task', onclick: () => model.toggleTask(find()) },
           s('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', 'stroke-width': 2, 'aria-hidden': 'true' }, s('circle', { cx: 12, cy: 12, r: 10 }), s('path', { d: 'M7.500 12.500l3 3 6-7' })),
-          spanEl('x', x.title), x.due ? spanEl(`due ${x.due <= soon ? 'soon' : ''}`, x.due < dayKey(t) ? 'Late' : x.due === dayKey(t) ? 'Today' : x.due === soon ? 'Tomorrow' : shortDate(parseWhen(x.due))) : '');
+          spanEl('x', x.title), x.due ? spanEl(`due ${x.due <= soon ? 'soon' : ''}`, x.due < dayKey(t) ? 'Late' : x.due === dayKey(t) ? 'Today' : x.due === soon ? 'Tomorrow' : shortDate(parseWhen(x.due))) : set ? spanEl('due soon', set) : ''),
+          x.done ? '' : h('button', { type: 'button', class: `bell ${set ? 'on' : ''}`, 'aria-label': set ? `Reminder at ${set} for ${x.title}. Change` : `Set a reminder for ${x.title}`, onclick: () => todoSheet(model, find()) }, icon('bell')));
         if (!first && !before.has(x.id) && !calm()) row.animate([{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
         return row;
       }) : [h('p', { class: 'dim pad' }, 'Nothing to do.')]));
     }
-    tasks.forEach((x) => [...taskList.children].find((n) => n.dataset.id === x.id)?.setAttribute('aria-pressed', x.done));
+    tasks.forEach((x) => [...taskList.children].find((n) => n.dataset.id === x.id)?.querySelector('.task').setAttribute('aria-pressed', x.done));
   }
 
   const cards = new Map(); let attKey = '';

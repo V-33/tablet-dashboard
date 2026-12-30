@@ -199,3 +199,13 @@ test('academic calendar: classes, notes, and a day set by hand', () => {
   // An empty or odd calendar must never cancel classes.
   assert.equal(readCalendar([]), null); assert.equal(readCalendar(january().map(([d]) => [d])), null); assert.ok(!('days' in applyVtop(base, readVtop([[['TDCAL']]]), '2026-12-31')));
 });
+import { allReminders, dueNow, todoReminder } from '../js/reminders.js';
+test('own reminders: when they are due, once each', () => {
+  const at = (h, m = 0, d = 31) => new Date(2026, 11, d, h, m), state = { ownEvents: [
+    { id: 'a', title: 'Dentist', date: '2026-12-31', start: '16:00', end: '17:00', remind: '60' }, { id: 'b', title: 'Trip', date: '2026-12-31', start: '', end: '', remind: '1440' }, { id: 'c', title: 'Quiet', date: '2026-12-31', start: '10:00', end: '11:00', remind: '' }],
+    todoReminders: [{ id: 'old-id', title: 'Buy pens', at: +at(18) }, { id: 'x', title: 'Done one', at: +at(18) }] };
+  const list = allReminders(state, [{ id: 'new-id', title: 'Buy pens' }, { id: 'x', title: 'Done one', done: true }]);
+  assert.deepEqual(list.map((r) => [r.title, r.at]), [['Trip', +at(9, 0, 30)], ['Dentist', +at(15)], ['Buy pens', +at(18)]]);
+  assert.deepEqual(dueNow(list, at(14, 59), []).map((r) => r.title), []); assert.deepEqual(dueNow(list, at(15), []).map((r) => r.title), ['Dentist']); assert.deepEqual(dueNow(list, at(15), [list[1].key]), []);
+  assert.deepEqual(dueNow(list, new Date(+at(15) + 13 * 3600000), []).map((r) => r.title), ['Buy pens']); assert.equal(todoReminder({ id: 'q', title: 'Other' }, state.todoReminders), undefined);
+});
