@@ -1,9 +1,13 @@
 {
   "name": "tablet-dashboard",
+  "version": "1.0",
+  "versionCode": 1,
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/core.test.js",
-    "sw": "node tools/build-sw.mjs"
+    "sw": "node tools/build-sw.mjs",
+    "cable": "node tools/cable.mjs",
+    "apk": "tools/build-apk.sh"
   }
 }

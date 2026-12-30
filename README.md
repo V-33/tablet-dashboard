@@ -4,28 +4,21 @@ A desk dashboard for a Samsung Galaxy Tab A 10.1 (SM-T515): clock, weather, toda
 
 ## Put it on the tablet
 
-### 1. Publish the page
+The dashboard is an Android app (Android 11 or newer). The same files also work as a web page, see [In a browser](#in-a-browser).
 
-GitHub Pages is free only for public repositories. The code holds no names, keys or timetable, so it is safe to make public.
+### 1. Install the app over the cable
 
-1. In the repository: **Settings > General > Danger Zone > Change visibility > Public**.
-2. **Settings > Pages > Deploy from a branch > main, / (root) > Save**.
-3. After a minute it is at `https://<your GitHub name>.github.io/tablet-dashboard/`.
+1. Connect the tablet to the computer with a USB data cable. On the tablet, open the USB notification and choose **Transferring files**.
+2. On the computer, open the tablet and copy `dashboard.apk` into its **Download** folder.
+3. On the tablet: **My Files > Downloads > dashboard.apk**. Allow My Files to install apps when Android asks, then tap **Install**. You can take that permission away again afterwards.
 
-All Pages sites under one GitHub name share the same browser storage. Do not open pages you do not trust under your own name on the tablet.
+Install later versions the same way, over the old one. Do not uninstall first, because that erases your data.
 
-### 2. Open it full screen
+### 2. Updates
 
-| | Chrome, free | Fully Kiosk Browser |
-|---|---|---|
-| Full screen | Menu > Add to Home screen > Install | Set the address as the start page |
-| Notes and PDF import | Works | File upload needs the paid PLUS licence |
-| Standby lowers the brightness | No | PLUS, with the JavaScript interface on |
-| Standby turns the screen off | Android does it after its own timeout | PLUS: at once |
+Every 6 hours, and only while it is open, the app reads `update.json` from the `main` branch here. If there is a newer build it downloads the changed files, checks each one against its SHA-256, and uses them in standby or the next time it opens. If the new build does not start, the old one comes back. Only a change to the Android part in `android/` needs a new app file.
 
-Try Chrome first. In Android, set **Settings > Display > Screen timeout** to 1 or 2 minutes. The dashboard keeps the screen on while you use it, and lets go in standby.
-
-For Fully with PLUS: turn on the JavaScript interface and file uploads in its settings (menu names vary by version). Leave its keep-screen-on setting on, because the dashboard turns the screen off itself. The JavaScript interface gives a page control of the tablet, so keep only this address in the URL whitelist.
+This needs the repository to stay public. Anyone who can push to `main` can change what the app runs, so keep two-factor sign-in on for GitHub. You can turn updates off in **Settings > App**.
 
 ### 3. Fill it in, on the tablet
 
@@ -34,16 +27,9 @@ For Fully with PLUS: turn on the JavaScript interface and file uploads in its se
 
 ### 4. Import from VTOP (VIT Chennai)
 
-You sign in to VTOP yourself, in Chrome. The dashboard never sees your password.
+**Classes > Import from VTOP > Open VTOP**. Sign in on VTOP's own page, then tap **Import** at the top. Check what it found and tap **Import**. While VTOP keeps you signed in, only the last two taps are needed.
 
-1. In the dashboard: **Classes > Import from VTOP > Copy bookmark**.
-2. In Chrome, bookmark any page. Edit that bookmark: name it `Dashboard` and replace its address with what you copied.
-3. Open VTOP and sign in. Tap the address bar, type `Dashboard` and pick the bookmark. Tap **Send to the dashboard**.
-4. The dashboard opens with what it found. Check it and tap **Import**. If it does not open, tap **Copy** instead and paste in **Import from VTOP**.
-
-If the bookmark does nothing, open the timetable, attendance or exam page in VTOP, copy all of it, and paste that. Do the same again whenever VTOP changes. Importing twice adds nothing twice, and keeps your topics, minimums and notes.
-
-The bookmark asks VTOP for the timetable, attendance and exam pages of the newest semester with a timetable. It sends nothing to any other site. This is not an official VTOP feature, so check important exam times on VTOP itself.
+You type the password and captcha into VTOP itself. The app does not read or keep them. Import asks VTOP for the timetable, attendance and exam pages of the newest semester with a timetable, and importing twice adds nothing twice. If it fails, copy the page in VTOP and paste it in **Import from VTOP**. This is not an official VTOP feature, so check important exam times on VTOP itself.
 
 ### 5. Link Google Calendar and Tasks (optional)
 
@@ -83,13 +69,20 @@ Turn it on in **Exams**. Home then shows the next exam with its date and time, a
 | Calendar and tasks | A copy on the tablet | Between your Google account and the tablet |
 | Google key | On the tablet, never in backups | To your own script only |
 | Town | On the tablet | Open-Meteo, rounded to about 11 km |
+| Updates | Code only | The app asks GitHub for files, and sends nothing of yours |
 
-No analytics and no outside fonts or scripts. The page's security policy blocks every other address. Clearing the browser's data erases notes, so save a backup now and then.
+No analytics and no outside fonts or scripts. The page's security policy blocks every other address. Android's own cloud backup is turned off for the app. Uninstalling the app, or clearing its data in Android's settings, erases everything, so save a backup now and then and copy it off the tablet.
+
+## In a browser
+
+Serve the folder from any HTTPS address, such as GitHub Pages (**Settings > Pages > Deploy from a branch > main, / (root)**). Browsers cannot change the brightness, and clearing the browser's site data erases the dashboard's data. There, VTOP import uses a bookmark that **Import from VTOP** gives you.
 
 ## Changing the code
 
 - `npm test` runs the tests.
-- `npm run sw` after any change, so the tablet picks it up. It then arrives the second time the page is opened.
+- `npm run sw` after any change. It renews the offline copy and `update.json`, which is how the app notices.
+- `npm run cable` shows this folder on a tablet connected by USB, and reloads it each time you save a file. It needs Node and Android's platform-tools (`adb`), USB debugging on the tablet, and **Settings > App > Cable testing** in the dashboard.
+- `npm run apk` builds the app file. `tools/build-apk.sh` says what it needs. The signing key is not in this repository.
 - `node tools/build-sample.mjs out.html` makes the sample version with made-up data (needs `esbuild`).
 
 Fonts: Geist (OFL). PDF viewer: PDF.js (Apache 2.0). Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).

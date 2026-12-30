@@ -101,14 +101,14 @@ export function tablesFromText(text) {
    pages you could open from the menu, and hands the tables to your own dashboard when you tap. It sends nothing anywhere else
    and does not touch the password or the captcha. */
 /* c8 ignore start */
-async function reader(home) {
+async function reader(home, app) {
   const say = document.createElement('div');
   say.style.cssText = 'position:fixed;z-index:2147483647;left:50%;top:20px;transform:translateX(-50%);background:#111;color:#fff;font:18px sans-serif;padding:18px 24px;border-radius:16px;box-shadow:0 8px 40px #0008';
   document.body.append(say); say.textContent = 'Reading VTOP';
   try {
     if (!/^vtop\w*\.vit\.ac\.in$/.test(location.hostname)) throw new Error('Open VTOP and sign in first.');
     const id = document.querySelector('#authorizedIDX,#authorizedID,[name=authorizedID]')?.value, csrf = document.querySelector('[name=_csrf]')?.value || (typeof csrfValue === 'undefined' ? '' : csrfValue);
-    if (!id || !csrf) throw new Error('Sign in to VTOP first, then use the bookmark again.');
+    if (!id || !csrf) throw new Error('Sign in to VTOP first, then try again.');
     const ask = async (path, more) => {
       const r = await fetch(`/vtop/${path}`, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ _csrf: csrf, authorizedID: id, ...more }) });
       if (!r.ok) throw new Error(`VTOP answered ${r.status}. Sign in again.`);
@@ -121,6 +121,7 @@ async function reader(home) {
     let out = null, name = '';
     for (const t of terms) { const d = await ask('processViewTimeTable', { semesterSubId: t.value }); if (d.querySelector('#timeTableStyle')) { out = tables(d); name = t.textContent.trim(); for (const p of ['processViewStudentAttendance', 'examinations/doSearchExamScheduleForStudent']) { try { out.push(...tables(await ask(p, { semesterSubId: t.value }))); } catch { name += ', one page missing'; } } break; } }
     if (!out) throw new Error('No timetable found in the latest semesters.');
+    if (app) { window.__td = `TDV1${JSON.stringify(out)}`; say.remove(); return; }
     const b = document.createElement('button'); b.textContent = 'Copy'; b.style.cssText = 'font:18px sans-serif;margin-left:16px;padding:10px 18px;border:0;border-radius:20px;background:#ff8a3a;color:#111';
     const send = b.cloneNode(true); send.textContent = 'Send to the dashboard';
     send.onclick = () => {
@@ -130,10 +131,14 @@ async function reader(home) {
     };
     b.onclick = async () => { await navigator.clipboard.writeText(`TDV1${JSON.stringify(out)}`); say.textContent = 'Copied. Paste it in the dashboard.'; setTimeout(() => say.remove(), 4000); };
     say.textContent = name; say.append(send, b);
-  } catch (e) { say.textContent = e.message; setTimeout(() => say.remove(), 7000); }
+  } catch (e) { if (app) window.__td = `!${e.message}`; say.textContent = e.message; setTimeout(() => say.remove(), 7000); }
 }
 /* c8 ignore stop */
 export const bookmark = (home) => `javascript:${encodeURIComponent(`(${reader})(${JSON.stringify(home)})`)}`;
+
+// The Android app has its own VTOP screen, and runs the same reader there when you tap Import.
+export const VTOP = 'https://vtopcc.vit.ac.in/vtop/login';
+export const appReader = () => `(${reader})('', true)`;
 
 // The other half: a dashboard tab opened by the bookmark says it is ready and takes one message, from VTOP only.
 export const fromVtop = (origin) => /^https:\/\/vtop\w*\.vit\.ac\.in$/.test(origin);

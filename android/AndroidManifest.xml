@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.v33.dashboard">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <application android:label="Dashboard" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false" android:fullBackupContent="false"
+    android:networkSecurityConfig="@xml/network" android:hardwareAccelerated="true">
+    <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale" android:windowSoftInputMode="adjustResize">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name=".VtopActivity" android:exported="false" android:label="VTOP" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale" android:windowSoftInputMode="adjustResize"/>
+  </application>
+</manifest>

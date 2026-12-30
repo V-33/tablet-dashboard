@@ -4,8 +4,9 @@ import { makeDial } from './dial.js';
 import { upcoming, examStart, dayWord } from './exams.js';
 import { now, hhmm, shortDate } from './clock.js';
 import { nowNext } from './schedule.js';
+import { tablet } from './tablet.js';
 
-const fully = () => globalThis.fully;
+const fully = () => globalThis.fully || tablet(); // the Android app answers the same battery questions
 const ask = (name, ...args) => { try { return fully()?.[name]?.(...args); } catch { return undefined; } };
 export const isNight = (t, from, to) => { const x = hhmm(t).padStart(5, '0'); return from === to ? false : from < to ? x >= from && x < to : x >= from || x < to; };
 
@@ -31,7 +32,13 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
   const night = () => isNight(now(), store.state.nightFrom, store.state.nightTo);
   const plan = () => screenPlan({ choice: store.state.standbyScreen, night: night(), plugged: battery.plugged });
   // Keeps the screen on while in use. Letting go lets Android turn it off by itself.
+  let mode = '', wasAway = false;
   async function hold() {
+    if (tablet()) {
+      if (document.hidden) { wasAway = true; return; }
+      if (wasAway) { wasAway = false; if (asleep && mode === 'off') { wake(); return; } } // the power button was pressed, so show the dashboard
+      const next = !asleep ? 'use' : plan() === 'clock' ? 'dim' : 'off'; if (next !== mode) tablet().screen(mode = next); return;
+    }
     const want = !document.hidden && (!asleep || plan() === 'clock');
     if (want && !wakeLock) { try { wakeLock = 'asking'; const l = await navigator.wakeLock.request('screen'); wakeLock = l; l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; }); if (asleep && plan() !== 'clock') l.release(); } catch { wakeLock = null; } }
     else if (!want && wakeLock?.release) { const l = wakeLock; wakeLock = null; l.release().catch(() => {}); }
