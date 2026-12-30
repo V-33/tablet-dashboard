@@ -17,7 +17,7 @@ export function makeModel(store, { online = true } = {}) {
     entries(day) {
       const names = new Map(store.state.courses.map((c) => [c.id, c.name]));
       const exams = store.state.exams.map((x) => ({ id: `exam:${x.id}`, title: `${names.get(x.courseId) || ''} exam`.trim(), place: x.venue, start: `${x.date}T${x.start}`, end: x.end ? `${x.date}T${x.end}` : +examEnd(x) }));
-      return entriesFor(day, { slots: store.state.slots, courses: store.state.courses, events: [...store.cache.events, ...exams] })
+      return entriesFor(day, { slots: store.state.slots, courses: store.state.courses, days: store.state.days, events: [...store.cache.events, ...exams] })
         .map((e) => (String(e.id).startsWith('exam:') ? { ...e, kind: 'exam' } : e));
     },
     markOf: (id) => store.state.marks.find((x) => x.id === id)?.status || '',

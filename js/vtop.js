@@ -2,6 +2,7 @@
 // Works on plain tables (rows of cell texts), whether they come from a paste or from the bookmark.
 import { readExamRows, examsToState } from './exams.js';
 import { newId } from './ids.js';
+import { readCalendar, mergeDays } from './academic.js';
 
 const CODE = /\b([A-Z]{3,5}\d{3,4}[A-Z]?)\b/;
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -41,6 +42,7 @@ function readGrid(rows) {
 export function readVtop(tables) {
   const out = { titles: {}, slots: [], attendance: [], exams: [], skipped: 0 };
   for (const rows of tables) {
+    if (rows[0]?.[0] === 'TDCAL') { out.calendar = readCalendar(rows.slice(1)); out.calendarTried = true; continue; }
     const flat = rows.flat().map((c) => clean(c).toLowerCase());
     if (flat.includes('start') && flat.includes('end') && flat.some((c) => /^mon/.test(c))) { out.slots.push(...readGrid(rows)); continue; }
     const top = rows.findIndex((r) => r.length > 3 && heads(r).some((c) => /course|subject/.test(c))); if (top < 0) continue;
@@ -84,7 +86,7 @@ export function applyVtop(state, got, today) {
     marks = marks.filter((m) => m.courseId !== c.id || m.id.split('@')[1] >= today); // VTOP's count already has the earlier ones
   }
   const withExams = examsToState({ courses, exams: state.exams }, got.exams, (x) => (x.code ? course(x.code, !!x.lab) : null));
-  return { courses: withExams.courses, slots, marks, exams: withExams.exams };
+  return { courses: withExams.courses, slots, marks, exams: withExams.exams, ...(got.calendar ? { days: mergeDays(state.days || {}, got.calendar), daysFrom: got.calendar.from, daysTo: got.calendar.to } : {}) };
 }
 
 // Tables from copied page HTML. Only cell text is kept; nothing is ever put on the page.
@@ -119,7 +121,25 @@ async function reader(home, app) {
     const terms = [...menu.querySelectorAll('#semesterSubId option')].filter((o) => o.value).slice(0, 4);
     if (!terms.length) throw new Error('VTOP did not list any semesters.');
     let out = null, name = '';
-    for (const t of terms) { const d = await ask('processViewTimeTable', { semesterSubId: t.value }); if (d.querySelector('#timeTableStyle')) { out = tables(d); name = t.textContent.trim(); for (const p of ['processViewStudentAttendance', 'examinations/doSearchExamScheduleForStudent']) { try { out.push(...tables(await ask(p, { semesterSubId: t.value }))); } catch { name += ', one page missing'; } } break; } }
+    for (const t of terms) { const d = await ask('processViewTimeTable', { semesterSubId: t.value }); if (d.querySelector('#timeTableStyle')) { out = tables(d); name = t.textContent.trim(); for (const p of ['processViewStudentAttendance', 'examinations/doSearchExamScheduleForStudent']) { try { out.push(...tables(await ask(p, { semesterSubId: t.value }))); } catch { name += ', one page missing'; } }
+      // The academic calendar for General Semester: pick the class group, list its months, open each one.
+      const cal = [['TDCAL']];
+      try {
+        say.textContent = 'Reading the academic calendar'; await ask('academics/common/CalendarPreview', { verifyMenu: 'true' });
+        const groups = [...(await ask('getDateForSemesterPreview', { paramReturnId: 'getDateForSemesterPreview', semSubId: t.value })).querySelectorAll('option')].filter((o) => o.value);
+        const group = (groups.find((o) => /general/i.test(o.textContent) && /semester/i.test(o.textContent) && !/flex/i.test(o.textContent)) || groups.find((o) => o.value === 'ALL'))?.value || 'ALL';
+        const list = await ask('getListForSemester', { paramReturnId: 'getListForSemester', semSubId: t.value, classGroupId: group });
+        const months = [...new Set([...list.querySelectorAll('[onclick],[href]')].flatMap((e) => `${e.getAttribute('onclick')} ${e.getAttribute('href')}`.match(/\b\d{2}-[A-Za-z]{3}-\d{4}\b/g) || []))].slice(0, 14);
+        for (const m of months) {
+          const page = await ask('processViewCalendar', { calDate: m, semSubId: t.value, classGroupId: group }), n = 'JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC'.indexOf(m.slice(3, 6).toUpperCase()) / 3 + 1;
+          for (const td of page.querySelectorAll('td')) {
+            if (td.querySelector('td')) continue;
+            const parts = [...td.querySelectorAll('span')].filter((x) => !x.querySelector('span')).map((x) => x.textContent), words = (parts.length ? parts : [/^\s*\d+/.exec(td.textContent)?.[0] || '', td.textContent.replace(/^\s*\d+/, '')]).map((x) => x.replace(/\s+/g, ' ').trim());
+            if (/^\d{1,2}$/.test(words[0]) && +words[0] > 0 && +words[0] < 32) cal.push([`${m.slice(7)}-${String(n).padStart(2, '0')}-${words[0].padStart(2, '0')}`, ...words.slice(1).filter(Boolean)]);
+          }
+        }
+      } catch { /* the rest is still useful */ }
+      out.push(cal); break; } }
     if (!out) throw new Error('No timetable found in the latest semesters.');
     if (app) { window.__td = `TDV1${JSON.stringify(out)}`; say.remove(); return; }
     const b = document.createElement('button'); b.textContent = 'Copy'; b.style.cssText = 'font:18px sans-serif;margin-left:16px;padding:10px 18px;border:0;border-radius:20px;background:#ff8a3a;color:#111';

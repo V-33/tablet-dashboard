@@ -3,4 +3,10 @@
 <network-security-config>
   <base-config cleartextTrafficPermitted="false"/>
   <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config>
+  <!-- VTOP does not send the middle certificate of its chain, and Android 11 does not know its newer root. Both public
+       Sectigo certificates are included here, for VIT's sites only. Checking stays on: a false VTOP is still refused. -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">vit.ac.in</domain>
+    <trust-anchors><certificates src="system"/><certificates src="@raw/sectigo_dv_r36"/><certificates src="@raw/sectigo_root_r46"/></trust-anchors>
+  </domain-config>
 </network-security-config>

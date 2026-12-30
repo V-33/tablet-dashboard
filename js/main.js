@@ -39,7 +39,7 @@ export function start({ storage, online = true } = {}) {
 
   const tabs = Object.entries(screens).map(([k, [label]]) => h('button', { type: 'button', 'data-k': k, onclick: () => go(k) }, icon(k), label));
   rail.append(...tabs, h('button', { type: 'button', class: 'last', onclick: () => power.sleep({ manual: true }) }, s('svg', { width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: 'M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z' })), 'Standby'),
-    h('button', { type: 'button', onclick: () => power.sleep({ hidden: true, manual: true }) }, icon('hide'), 'Hide'), cell);
+    h('button', { type: 'button', onclick: () => power.sleep({ off: true }) }, icon('off'), 'Screen off'), cell);
 
   function open() {
     name = screens[location.hash.slice(1)] ? location.hash.slice(1) : 'home';
@@ -57,7 +57,7 @@ export function start({ storage, online = true } = {}) {
     const due = [...dueReminders(all.filter((e) => e.kind !== 'exam'), t, lead, reminded), ...dueReminders(all.filter((e) => e.kind === 'exam'), t, Math.max(60, lead), reminded)]; // an hour for exams
     for (const e of due) {
       reminded.add(e.id);
-      if (power.hidden()) continue; // Hide means nothing private appears by itself
+      if (power.dark()) continue; // Screen off means nothing lights it up again
       power.wake(); current?.pulse?.();
       banner(`${e.title} in ${span(e.start - t)}${e.place ? `, ${e.place}` : ''}`, { stay: 60000 });
     }

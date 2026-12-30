@@ -1,5 +1,6 @@
 import { h, button, sheet, confirmSheet } from './ui.js';
 import { DAYS, hhmm, shortDate } from './clock.js';
+import { parseWhen } from './schedule.js';
 import { importSheet } from './import-sheet.js';
 import { missText, newId } from './model.js';
 
@@ -57,7 +58,7 @@ export function classesScreen({ model, notify }) {
     }) : [h('p', { class: 'dim pad' }, 'No courses yet. Add one to start tracking.')]));
     const names = new Map(courses.map((c) => [c.id, c.name])), open = model.unmarked();
     right.replaceChildren(...(open.length ? [h('h2', { class: 'acc' }, 'Not marked yet'), ...open.map((e) => h('div', { class: 'line' }, h('div', { class: 'g' }, h('div', null, e.title), h('div', { class: 'dim' }, `${shortDate(e.start)}, ${hhmm(e.start)}`)), button('Attended', () => model.mark(e, 'attended')), button('Missed', () => model.mark(e, 'missed')), button('Cancelled', () => model.mark(e, 'cancelled'))))] : []),
-      h('h2', null, 'Weekly timetable'), ...(slots.length ? [1, 2, 3, 4, 5, 6, 0].flatMap((d) => slots.filter((s) => s.day === d).sort((p, q) => p.start.localeCompare(q.start))
+      h('h2', null, 'Weekly timetable'), store.state.daysTo ? h('p', { class: 'dim pad' }, `Holidays and day orders are known until ${shortDate(parseWhen(store.state.daysTo))}. Tap a date in Calendar to change one.`) : '', ...(slots.length ? [1, 2, 3, 4, 5, 6, 0].flatMap((d) => slots.filter((s) => s.day === d).sort((p, q) => p.start.localeCompare(q.start))
         .map((s) => h('button', { type: 'button', class: 'line', onclick: () => slotSheet(s) }, h('div', { class: 'dim' }, DAYS[d].slice(0, 3)), h('div', null, `${s.start} to ${s.end}`), h('div', { class: 'g' }, names.get(s.courseId) || ''), h('div', { class: 'dim' }, s.room)))) : [h('p', { class: 'dim pad' }, 'No class times yet.')]));
   }
   return { el, update };

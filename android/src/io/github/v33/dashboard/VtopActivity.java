@@ -48,7 +48,7 @@ public final class VtopActivity extends Activity {
     web.setWebChromeClient(new WebChromeClient());
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !allowed(r.getUrl()); }
-      @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); say.setText("VTOP's security certificate could not be checked, so nothing was opened."); }
+      @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!vtop(e.getUrl())) return; String by = e.getCertificate() == null || e.getCertificate().getIssuedBy() == null ? "" : e.getCertificate().getIssuedBy().getCName(); say.setText("VTOP's security certificate was refused, so nothing was opened. Reason " + e.getPrimaryError() + ", issued by " + by + "."); }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) say.setText("VTOP did not answer. Check the Wi-Fi and try again."); }
     });
     back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });

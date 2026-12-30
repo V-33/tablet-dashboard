@@ -176,3 +176,26 @@ test('update.json lists every app file as it is now (run npm run sw after a chan
   for (const [f, sum] of Object.entries(files)) assert.equal(createHash('sha256').update(readFileSync(new URL(f, root))).digest('hex'), sum, f);
   const js = appReader(); assert.ok(js.startsWith('(async function reader')); assert.ok(!/passw|captcha/i.test(js));
 });
+import { readDay, readCalendar, dayTitle } from '../js/academic.js';
+test('academic calendar: what each kind of day means', () => {
+  for (const on of [['Instructional Day'], ['Instructional Day - General (Semester)', '(WorkingDay)'], ['Working Day']]) assert.equal(readDay(on), null, on.join());
+  for (const [t, order] of [['(Friday Day Order)', 5], ['Monday Day Order', 1], ['(Day Order: Thursday)', 4], ["Wednesday's time table", 3], ['(Tue Day Order)', 2]]) assert.deepEqual(readDay(['Instructional Day', t]), { order }, t);
+  assert.deepEqual(readDay(['Holiday', '(Pongal)']), { off: true, note: 'Pongal', holiday: true });
+  for (const t of ['No Instructional Day', 'Non Instructional Day', 'Non-Instructional Day', 'No instruction day', 'Non working day', '']) assert.deepEqual(readDay([t]), { off: true }, t);
+  assert.deepEqual(readDay(['No Instructional Day', '(Sunday)']), { off: true });
+  assert.deepEqual(readDay(['Instructional Day', '(Winter Vacation)']), { off: true, note: 'Winter Vacation' });
+  assert.deepEqual(readDay(['Instructional Day', '(Friday Day Order, in lieu of holiday)']), { order: 5 });
+  assert.deepEqual(readDay(['Holiday', '(Monday Day Order moved)']).off, true);
+});
+const january = () => Array.from({ length: 31 }, (_, i) => { const d = new Date(2027, 0, i + 1), w = d.getDay(), k = S.dayKey(d); return [k, ...(k === '2027-01-15' ? ['Holiday', '(Pongal)'] : k === '2027-01-20' ? ['No Instructional Day'] : k === '2027-01-23' ? ['Instructional Day', '(Friday Day Order)'] : w % 6 === 0 ? ['Holiday', `(${w ? 'Saturday' : 'Sunday'})`] : i < 3 ? [] : ['Instructional Day'])]; });
+test('academic calendar: classes, notes, and a day set by hand', () => {
+  const base = { courses: [{ id: 'c', name: 'Maths' }], exams: [], marks: [], slots: [5, 3].map((day) => ({ id: `s${day}`, courseId: 'c', day, start: '09:00', end: '10:00' })), days: { '2027-01-22': { off: true, mine: true }, '2026-12-25': { off: true, note: 'Christmas' }, '2027-01-28': { off: true } } };
+  const got = readVtop([[['TDCAL'], ...january()]]), next = applyVtop(base, got, '2026-12-31');
+  const on = (d) => S.entriesFor(new Date(2027, 0, d), next).map((e) => e.title);
+  assert.deepEqual(on(8), ['Maths']); assert.deepEqual(on(15), ['Holiday: Pongal']); assert.deepEqual(on(20), ['No classes']);
+  assert.deepEqual(on(23), ['Friday timetable', 'Maths']); assert.deepEqual(on(30), []); assert.deepEqual(on(22), ['No classes']);
+  assert.ok(next.days['2026-12-25']); assert.equal(next.days['2027-01-28'], undefined); assert.equal(next.days['2027-01-01'].off, true); assert.equal(next.daysTo, '2027-01-31');
+  assert.equal(dayTitle(new Date(2027, 0, 24), next.days), '');
+  // An empty or odd calendar must never cancel classes.
+  assert.equal(readCalendar([]), null); assert.equal(readCalendar(january().map(([d]) => [d])), null); assert.ok(!('days' in applyVtop(base, readVtop([[['TDCAL']]]), '2026-12-31')));
+});
