@@ -20,7 +20,7 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
   const { store } = model, box = document.getElementById('standby'), app = document.getElementById('app');
   const dial = makeDial(), info = h('div', { class: 'info' });
   const drift = h('div', { class: 'drift' }, dial.el, info); box.append(drift); box.setAttribute('role', 'button'); box.setAttribute('aria-label', 'Standby. Tap to wake'); box.tabIndex = 0;
-  let asleep = false, privately = false, byHand = false, touched = Date.now(), brightness = null, wakeLock = null, screenOff = false;
+  let asleep = false, dark = false, byHand = false, since = 0, touched = Date.now(), brightness = null, wakeLock = null, screenOff = false;
   const battery = { level: null, plugged: null };
 
   async function watchBattery() {
@@ -30,7 +30,8 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
     b.addEventListener('levelchange', read); b.addEventListener('chargingchange', read); read();
   }
   const night = () => isNight(now(), store.state.nightFrom, store.state.nightTo);
-  const plan = () => screenPlan({ choice: store.state.standbyScreen, night: night(), plugged: battery.plugged });
+  // Standby pressed by hand shows the clock for 10 minutes even at night or on battery. Screen off is dark at once.
+  const plan = () => dark ? 'off' : byHand && store.state.standbyScreen !== 'off' && Date.now() - since < 600000 ? 'clock' : screenPlan({ choice: store.state.standbyScreen, night: night(), plugged: battery.plugged });
   // Keeps the screen on while in use. Letting go lets Android turn it off by itself.
   let mode = '', wasAway = false;
   async function hold() {
@@ -44,13 +45,13 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
     else if (!want && wakeLock?.release) { const l = wakeLock; wakeLock = null; l.release().catch(() => {}); }
   }
   function draw() {
-    const t = now(), entries = privately || !store.state.standbyNext ? [] : model.entries(t), off = plan() === 'off';
+    const t = now(), entries = !store.state.standbyNext ? [] : model.entries(t), off = plan() === 'off';
     box.classList.toggle('off', off);
     if (off && !screenOff) { screenOff = true; ask('turnScreenOff'); } else if (!off && screenOff) { screenOff = false; ask('turnScreenOn'); }
     if (off) return;
     dial.update(entries, t);
     const { now: cur, next } = nowNext(entries, t);
-    const exam = !privately && store.state.standbyNext && store.state.examMode && !next && upcoming(store.state.exams, t).find((x) => examStart(x) > t);
+    const exam = store.state.standbyNext && store.state.examMode && !next && upcoming(store.state.exams, t).find((x) => examStart(x) > t);
     const examName = exam && store.state.courses.find((c) => c.id === exam.courseId)?.name;
     const lines = [exam && !cur ? `${examName || ''} exam, ${dayWord(exam.date, t) || shortDate(examStart(exam))} at ${hhmm(examStart(exam))}`.trim() : next ? `${next.title} at ${hhmm(next.start)}${next.place ? `, ${next.place}` : ''}` : cur ? `${cur.title} until ${hhmm(cur.end)}` : ''];
     if (battery.level !== null && battery.level <= 20 && !battery.plugged) lines.push(`Battery ${battery.level}%`);
@@ -58,10 +59,10 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
     // A few pixels of drift each minute, so nothing sits on the same spot all day.
     const m = t.getHours() * 60 + t.getMinutes(); drift.style.transform = `translate(${(m % 13) * 3 - 18}px, ${(m % 7) * 3 - 9}px)`;
   }
-  function sleep({ hidden = false, manual = false } = {}) {
-    if (asleep) return; asleep = true; privately = hidden; byHand = manual;
+  function sleep({ off = false, manual = false } = {}) {
+    if (asleep) return; asleep = true; dark = off; byHand = manual; since = Date.now();
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-    document.documentElement.classList.add('asleep'); onSleep(hidden);
+    document.documentElement.classList.add('asleep'); onSleep();
     draw(); box.hidden = false; app.inert = true;
     if (!calm()) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600 });
     setTimeout(() => { if (asleep) app.hidden = true; }, calm() ? 0 : 620); // drop the whole home screen from drawing
@@ -79,7 +80,7 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, touch, { passive: true, capture: true });
   document.addEventListener('visibilitychange', hold);
   return {
-    battery, sleep, wake, touch, start: () => { watchBattery(); hold(); }, asleep: () => asleep, hidden: () => asleep && privately, byHand: () => byHand,
+    battery, sleep, wake, touch, start: () => { watchBattery(); hold(); }, asleep: () => asleep, dark: () => asleep && dark,
     canControl: () => typeof fully()?.setScreenBrightness === 'function',
     // Called every 15 seconds while awake and once a minute in standby.
     tick() {

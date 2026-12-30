@@ -58,7 +58,8 @@ Turn it on in **Exams**. Home then shows the next exam with its date and time, a
 - It stops every animation, drops the rest of the page from memory and redraws once a minute.
 - This tablet has an LCD, so a black picture alone saves little. Most of the saving comes from lower brightness or from the screen turning off.
 - A reminder before a class wakes the dim clock. When the screen is off, Android may hold the reminder back until you wake it, so keep phone alerts for anything important.
-- **Hide** shows only the time. It is for passers-by, and is not a lock.
+- **Standby**, when you tap it, always shows the clock for 10 minutes, even at night or on battery. After that it follows the setting.
+- **Screen off** goes black at once, and Android then turns the screen off after its own timeout. Reminders do not light it up. Tap to wake.
 
 ## Where your data goes
 

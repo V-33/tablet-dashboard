@@ -21,9 +21,9 @@ export async function saveFile(name, blob) {
 // Updates arrive by themselves. They are used at once in standby, and otherwise when you say so or next open the app.
 export function watchUpdates({ power, notify }) {
   const t = tablet(); if (!t) return;
-  const use = () => { sessionStorage.setItem('td.asleep', power.hidden() ? 'hide' : power.asleep() ? 'yes' : ''); t.applyUpdate(); };
+  const use = () => { sessionStorage.setItem('td.asleep', power.dark() ? 'off' : power.asleep() ? 'yes' : ''); t.applyUpdate(); };
   addEventListener('td-update', (e) => { if (e.detail !== 'new') return; if (power.asleep()) use(); else notify('A dashboard update is ready.', { action: use, label: 'Update', stay: 20000 }); });
   const was = sessionStorage.getItem('td.asleep'); sessionStorage.removeItem('td.asleep');
-  if (was) power.sleep({ hidden: was === 'hide', manual: true });
+  if (was) power.sleep({ off: was === 'off' });
   return { onSleep: () => { if (about().pending) use(); } };
 }
