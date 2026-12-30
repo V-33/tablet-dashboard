@@ -5,6 +5,7 @@ import { listNotes, getFile, saveNote } from './notes-db.js';
 import { lock, unlock } from './backup.js';
 import { now, hhmm } from './clock.js';
 import { dayKey } from './schedule.js';
+import { tablet, about, saveFile } from './tablet.js';
 
 const mb = (n) => `${Math.max(0.1, n / 1e6).toFixed(1)} MB`;
 export function settingsScreen({ model, notify, power }) {
@@ -48,8 +49,7 @@ export function settingsScreen({ model, notify, power }) {
         err.textContent = 'Locking the backup';
         try {
           const full = []; for (const n of notes) { if (n.kind === 'text') full.push(n); else if (files.value) { const f = await getFile(n.id); if (f) full.push({ ...n, type: f.type, data: await f.arrayBuffer() }); } }
-          const url = URL.createObjectURL(new Blob([await lock({ state: st(), notes: full }, a.value)], { type: 'application/octet-stream' })), link = h('a', { href: url, download: `dashboard-${dayKey(now())}.tdb` });
-          document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); close(); notify('Backup saved to Downloads');
+          await saveFile(`dashboard-${dayKey(now())}.tdb`, new Blob([await lock({ state: st(), notes: full }, a.value)], { type: 'application/octet-stream' })); close(); notify('Backup saved to Downloads');
         } catch { err.textContent = 'The backup could not be made. Try again without PDFs and pictures.'; }
       };
       return h('div', { class: 'form' }, h('label', null, 'Passphrase', a), h('label', null, 'Passphrase again', b), size ? h('label', null, 'Include PDFs and pictures', files) : '', h('p', { class: 'dim' }, 'Without the passphrase nobody can open the backup, including you. The Google key is left out.'), err, h('div', { class: 'acts' }, button('Cancel', close), button('Save backup', go, 'main')));
@@ -70,8 +70,15 @@ export function settingsScreen({ model, notify, power }) {
     });
   }
   const erase = () => confirmSheet('Erase everything on this tablet?', 'Notes, courses, attendance and the Google link are removed from this tablet. Your Google account is not touched. This cannot be undone.', 'Erase', async () => {
-    localStorage.clear(); indexedDB.deleteDatabase('td-notes'); for (const k of await caches?.keys?.() || []) await caches.delete(k); location.reload();
+    tablet()?.forget(); localStorage.clear(); indexedDB.deleteDatabase('td-notes'); for (const k of await caches?.keys?.() || []) await caches.delete(k); location.reload();
   });
+  const flip = (label, note, key, set) => { const b = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(!!about()[key]), onclick: () => { const on = b.getAttribute('aria-checked') !== 'true'; set(on); b.setAttribute('aria-checked', String(on)); } }); return row(label, note, b); };
+  const version = h('p', { class: 'dim pad', role: 'status' });
+  const app = () => box('App', flip('Update by itself', 'Looks for a new version of the code on GitHub every 6 hours. Nothing of yours is sent.', 'auto', (on) => tablet().setAuto(on)),
+    flip('Cable testing', 'Lets a computer on the USB cable show its own copy and look inside. Turns off when the app restarts.', 'cable', (on) => tablet().setCable(on)),
+    h('div', { class: 'acts' }, button('Look for an update', () => { version.textContent = 'Looking'; tablet().lookForUpdate(); })), version);
+  const said = () => { const a = about(); version.textContent = `Version ${a.app}, update ${a.build}. ${a.status || ''}`; };
+  if (tablet()) addEventListener('td-update', said);
   const box = (title, ...k) => h('section', { class: 'panel pad' }, h('h2', null, title), ...k);
   const mins = (list, zero) => list.map((n) => [n, n ? `${n} min` : zero]);
   const el = h('div', { class: 'page rise' }, h('header', null, h('h1', null, 'Settings')), h('div', { class: 'two' },
@@ -79,18 +86,19 @@ export function settingsScreen({ model, notify, power }) {
       box('Standby', pick('standbyMinutes', 'Start when idle for', mins([1, 2, 5, 10, 30, 0], 'Never')),
         pick('standbyScreen', 'Screen in standby', [['auto', 'Automatic'], ['dim', 'Dim clock'], ['off', 'Off']], 'Automatic shows the dim clock while charging and lets the screen turn off on battery.'),
         toggle('standbyNext', 'Show what is next'), type('nightFrom', 'Dark from', { type: 'time', required: true }, (v) => v || st().nightFrom), type('nightTo', 'Dark until', { type: 'time', required: true }, (v) => v || st().nightTo),
-        h('div', { class: 'set' }, h('small', null, power.canControl() ? 'Fully Kiosk controls the brightness and the screen.' : 'This browser cannot change the brightness. The setup guide shows how.'))),
+        h('div', { class: 'set' }, h('small', null, tablet() ? 'The app lowers the brightness in standby. When off, the screen goes dark after the Screen timeout set in Android.' : power.canControl() ? 'Fully Kiosk controls the brightness and the screen.' : 'This browser cannot change the brightness. The setup guide shows how.'))),
       box('Display', toggle('effects', 'Animations', 'Off also saves a little battery.'), type('name', 'Your name', { maxlength: 40, placeholder: 'For the greeting' }, (v) => v.trim()))),
     h('div', { class: 'stack scroll' },
       box('Google Calendar and Tasks', google),
       box('Classes and weather', row('Town', '', place), pick('remindMinutes', 'Remind me before', mins([0, 5, 10, 15, 30], 'Never')), type('defaultMin', 'Minimum attendance %', { type: 'number', inputmode: 'numeric', min: 0, max: 100 }, (v) => Math.min(100, Math.max(0, Math.round(+v) || 0)))),
       box('Battery', toggle('batteryTips', 'Charging reminders', 'Asks you to unplug at 80% and plug in at 20%.')),
-      box('Data on this tablet', h('div', { class: 'acts' }, button('Save backup', exportSheet), button('Open backup', importSheet), button('Erase', erase, 'danger')), h('p', { class: 'dim pad' }, 'Notes and attendance never leave this tablet.')))));
+      tablet() ? app() : '', box('Data on this tablet', h('div', { class: 'acts' }, button('Save backup', exportSheet), button('Open backup', importSheet), button('Erase', erase, 'danger')), h('p', { class: 'dim pad' }, 'Notes and attendance never leave this tablet.')))));
   function update() {
+    if (tablet()) said();
     place.textContent = st().place?.label.split(',')[0] || 'Choose';
     google.replaceChildren(...(model.linked() ? [h('p', { class: model.problem ? 'warn' : 'dim' }, model.problem ? `Not synced: ${model.problem}` : `Linked. Last synced ${store.cache.syncedAt ? hhmm(new Date(store.cache.syncedAt)) : 'not yet'}.`),
       h('div', { class: 'acts' }, button('Sync now', () => model.sync()), button('Unlink', () => confirmSheet('Unlink Google?', store.cache.queue.length ? 'Changes that are still waiting to sync will be lost. The key and Google copies are removed from this tablet.' : 'The key and Google copies are removed from this tablet.', 'Unlink', () => store.forgetGoogle()), 'danger'))]
       : [h('p', { class: 'dim' }, 'Not linked. To-dos are kept on this tablet.'), h('div', { class: 'acts' }, button('Link Google', linkSheet))]));
   }
-  return { el, update };
+  return { el, update, leave: () => removeEventListener('td-update', said) };
 }

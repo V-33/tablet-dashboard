@@ -169,3 +169,10 @@ test('VTOP: the bookmark only talks to VTOP', () => {
   assert.deepEqual([...code.matchAll(/https?:\/\/[^'"`]+/g)].map((m) => m[0]), ['https://me.test/dash/']); assert.ok(!/passw|captcha/i.test(code));
   assert.ok(fromVtop('https://vtopcc.vit.ac.in')); for (const bad of ['https://vtopcc.vit.ac.in.evil.com', 'http://vtopcc.vit.ac.in', 'https://evilvtop.vit.ac.in.x', 'null']) assert.ok(!fromVtop(bad));
 });
+import { appReader } from '../js/vtop.js';
+test('update.json lists every app file as it is now (run npm run sw after a change)', () => {
+  const root = new URL('../', import.meta.url), { build, files } = JSON.parse(readFileSync(new URL('update.json', root)));
+  assert.ok(build > 0 && files['index.html'] && files['js/tablet.js']);
+  for (const [f, sum] of Object.entries(files)) assert.equal(createHash('sha256').update(readFileSync(new URL(f, root))).digest('hex'), sum, f);
+  const js = appReader(); assert.ok(js.startsWith('(async function reader')); assert.ok(!/passw|captcha/i.test(js));
+});

@@ -13,12 +13,13 @@ import { examHome, examsScreen } from './exam-screens.js';
 import { receive } from './vtop.js';
 import { importSheet } from './import-sheet.js';
 import { settingsScreen } from './settings.js';
+import { tablet, watchUpdates } from './tablet.js';
 
 export function start({ storage, online = true } = {}) {
   const store = openStore(storage), model = makeModel(store, { online });
   const screens = { home: ['Home', (c) => (store.state.examMode ? examHome : homeScreen)(c)], calendar: ['Calendar', calendarScreen], notes: ['Notes', notesScreen], classes: ['Classes', classesScreen], exams: ['Exams', examsScreen], settings: ['Settings', settingsScreen] };
   const main = document.getElementById('screen'), rail = document.getElementById('rail'), root = document.documentElement;
-  const reminded = new Set(); let current, name, tips = '';
+  const reminded = new Set(); let current, name, updates, tips = '';
   const go = (to) => { name = screens[to] ? to : 'home'; const at = location.hash; location.hash = name === 'home' ? '' : name; if (location.hash === at) open(); };
 
   const fill = s('rect', { class: 'fill', x: 4, y: 4, width: 26, height: 10, rx: 2.5, fill: '#2fe07d' }), pct = h('div');
@@ -32,7 +33,7 @@ export function start({ storage, online = true } = {}) {
       if (tip && tip !== tips && store.state.batteryTips && !power.asleep()) { banner(tip === 'full' ? `Battery at ${level}%. You can unplug it.` : `Battery at ${level}%. Time to charge.`, { stay: 20000 }); tips = tip; } else if (!tip) tips = '';
     },
     onWake() { open(); current.ignite?.(); tick(); },
-    onSleep() { document.getElementById('banner').replaceChildren(); current?.leave?.(); main.replaceChildren(); current = null; }, // free the screen's memory
+    onSleep() { document.getElementById('banner').replaceChildren(); current?.leave?.(); main.replaceChildren(); current = null; setTimeout(() => updates?.onSleep(), 1500); }, // free the screen's memory
   });
   const ctx = { model, go, notify: banner, power, wanted: '', openNote(id) { ctx.wanted = id; go('notes'); } };
 
@@ -81,9 +82,11 @@ export function start({ storage, online = true } = {}) {
   root.classList.toggle('calm', !store.state.effects);
   keepFitted(document.getElementById('app'));
   open(); if (online) receive((text) => { power.wake(); importSheet(ctx, text); }); current.ignite?.(); power.start(); tick();
+  addEventListener('td-vtop', (e) => { power.wake(); importSheet(ctx, e.detail); });
+  updates = watchUpdates({ power, notify: banner }); tablet()?.ready();
   return { store, model, power, tick };
 }
 if (!globalThis.DASH_DEMO) {
   start();
-  if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
+  if (!tablet()) if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
 }

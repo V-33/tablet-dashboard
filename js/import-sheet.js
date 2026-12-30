@@ -1,8 +1,9 @@
 import { h, button, sheet } from './ui.js';
 import { now, shortDate } from './clock.js';
 import { dayKey, parseWhen } from './schedule.js';
-import { readVtop, applyVtop, tablesFrom, tablesFromText, bookmark } from './vtop.js';
+import { readVtop, applyVtop, tablesFrom, tablesFromText, bookmark, appReader, VTOP } from './vtop.js';
 import { readExamTable, examsToState } from './exams.js';
+import { tablet } from './tablet.js';
 
 export function importSheet({ model, notify }, given = '') {
   const home = location.origin + location.pathname;
@@ -36,8 +37,9 @@ export function importSheet({ model, notify }, given = '') {
     if (given) { try { look(tablesFromText(given), given); } catch { look([], ''); } }
     function save() { store.save('state', next); close(); notify('Imported from VTOP', { stay: 3000 }); }
     const copy = button('Copy bookmark', async () => { try { await navigator.clipboard.writeText(bookmark(home)); copy.textContent = 'Copied'; } catch { text.value = bookmark(home); text.select(); } });
+    const signIn = button('Open VTOP', () => { close(); tablet().openVtop(VTOP, appReader()); }, 'main', { autofocus: true });
     return h('div', { class: 'form' },
-      h('p', { class: 'dim' }, given ? 'This is what VTOP sent. Check it, then import.' : 'Sign in to VTOP in Chrome and use the bookmark. It sends everything here. Without the bookmark, copy the timetable, attendance or exam page and paste them one at a time. Your password never comes here.'),
-      given ? '' : text, out, h('div', { class: 'acts' }, h('span', { class: 'push' }, given ? '' : copy), button('Cancel', close), ok));
+      h('p', { class: 'dim' }, given ? 'This is what VTOP sent. Check it, then import.' : tablet() ? 'Open VTOP, sign in there and tap Import at the top. While VTOP keeps you signed in, you only need to tap Import. The app does not read or keep your password. You can also copy a VTOP page and paste it here.' : 'Sign in to VTOP in Chrome and use the bookmark. It sends everything here. Without the bookmark, copy the timetable, attendance or exam page and paste them one at a time. Your password never comes here.'),
+      given ? '' : text, out, h('div', { class: 'acts' }, h('span', { class: 'push' }, given ? '' : tablet() ? signIn : copy), button('Cancel', close), ok));
   });
 }

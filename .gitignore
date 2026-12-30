@@ -1,2 +1,6 @@
 node_modules
 *.tdb
+*.apk
+*.idsig
+*.jks
+*.keystore
