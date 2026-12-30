@@ -1,0 +1,79 @@
+// The one place screens read from and write to.
+import { entriesFor, unmarkedClasses, dayKey } from './schedule.js';
+import { courseStats } from './attendance.js';
+import { applyQueue, sync, checkBridgeUrl } from './google.js';
+import { getWeather } from './weather.js';
+import { now, addDays } from './clock.js';
+
+export const newId = () => [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export function makeModel(store, { online = true } = {}) {
+  let busy = false;
+  const m = {
+    store, problem: '', weatherProblem: '',
+    linked: () => checkBridgeUrl(store.bridge.url) && !!store.bridge.key,
+    entries: (day) => entriesFor(day, { slots: store.state.slots, courses: store.state.courses, events: store.cache.events }),
+    markOf: (id) => store.state.marks.find((x) => x.id === id)?.status || '',
+    mark(entry, status) {
+      const rest = store.state.marks.filter((x) => x.id !== entry.id);
+      if (m.markOf(entry.id) !== status) rest.push({ id: entry.id, courseId: entry.courseId, status });
+      store.save('state', { marks: rest });
+    },
+    stats: (course) => courseStats(course, store.state.marks, store.state.defaultMin),
+    // Classes from the last week that nobody marked, newest first.
+    unmarked() {
+      const t = now(); const out = [];
+      for (let i = 0; i < 7; i++) out.push(...unmarkedClasses(m.entries(addDays(t, -i)), t, store.state.marks).reverse());
+      return out;
+    },
+    // With Google linked the list is Google Tasks plus waiting changes. Without it, the list lives here.
+    tasks() {
+      const today = dayKey(now());
+      const own = store.state.localTasks.filter((t) => !t.done || t.doneOn === today);
+      return m.linked() ? [...own, ...applyQueue(store.cache.tasks, store.cache.queue)] : own;
+    },
+    addTask(title) {
+      if (m.linked()) { store.save('cache', { queue: [...store.cache.queue, { type: 'add', opId: newId(), title }] }); m.sync(); }
+      else store.save('state', { localTasks: [...store.state.localTasks, { id: newId(), title, done: false }] });
+    },
+    toggleTask(task) {
+      const done = !task.done;
+      if (store.state.localTasks.some((t) => t.id === task.id)) {
+        store.save('state', { localTasks: store.state.localTasks.map((t) => (t.id === task.id ? { ...t, done, doneOn: done ? dayKey(now()) : '' } : t)) });
+        return;
+      }
+      const waiting = store.cache.queue.find((op) => op.type === 'add' && op.opId === task.id);
+      if (waiting) { store.save('cache', { queue: store.cache.queue.filter((op) => op !== waiting) }); return; } // never sent, so just drop it
+      store.save('cache', { queue: [...store.cache.queue.filter((op) => op.taskId !== task.id), { type: 'done', opId: newId(), taskId: task.id, done }] });
+      m.sync();
+    },
+    async sync() {
+      if (!online || busy || !m.linked()) return;
+      busy = true;
+      const sent = store.cache.queue;
+      try {
+        const got = await sync(store.bridge, sent);
+        if (!m.linked()) return; // unlinked while the answer was on its way
+        const during = store.cache.queue.filter((op) => !sent.includes(op)); // changes made meanwhile
+        m.problem = '';
+        store.save('cache', { ...got, queue: [...got.queue.filter((op) => store.cache.queue.includes(op)), ...during] });
+      } catch (e) { m.problem = navigator.onLine === false ? 'Offline' : e.message; store.save('cache', {}); }
+      finally { busy = false; }
+    },
+    async weather(force) {
+      const w = store.cache.weather, place = store.state.place;
+      if (!online || !place || (!force && w && now() - w.fetchedAt < 30 * 60000)) return;
+      try { const got = await getWeather(place); m.weatherProblem = ''; store.save('cache', { weather: got }); }
+      catch (e) { m.weatherProblem = navigator.onLine === false ? 'Offline' : 'Weather is not answering'; store.save('cache', {}); }
+    },
+  };
+  return m;
+}
+export function missText(st) {
+  if (st.percent === null) return ['No classes marked yet', 'dim'];
+  if (!st.reachable) return [`Below ${st.min}% for this term`, 'warn'];
+  if (st.mustAttend) return [`Attend next ${st.mustAttend}`, 'warn'];
+  if (st.canMiss === 0) return ["Can't miss any", 'tight'];
+  return [st.canMiss === Infinity ? 'Can miss any' : `Can miss ${st.canMiss}`, st.canMiss <= 1 ? 'tight' : 'good'];
+}
+export const toneColor = { warn: 'var(--warn)', tight: 'var(--tight)', good: 'var(--good)', dim: 'var(--dim)' };

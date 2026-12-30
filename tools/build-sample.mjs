@@ -1,0 +1,8 @@
+// Bundles the sample version into one file. Needs esbuild: node tools/build-sample.mjs out.html
+import { build } from 'esbuild';
+import { writeFileSync } from 'node:fs';
+const swap = { name: 'memory-notes', setup(b) { b.onResolve({ filter: /notes-db\.js$/ }, () => ({ path: new URL('../sample/notes-memory.js', import.meta.url).pathname })); } };
+const opt = { bundle: true, minify: true, write: false, loader: { '.woff2': 'dataurl', '.svg': 'dataurl' }, target: 'chrome100', legalComments: 'none' };
+const js = await build({ ...opt, entryPoints: ['sample/sample.js'], format: 'iife', plugins: [swap], logOverride: { 'empty-import-meta': 'silent' }, define: { 'import.meta.url': '"https://sample.invalid/js/"' } });
+const css = await build({ ...opt, entryPoints: ['css/app.css'] });
+writeFileSync(process.argv[2], `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Desk dashboard sample</title><meta name="claude:search" content="A sample desk dashboard styled like a car instrument cluster. A round dial shows the time and the day's classes, beside weather, today's list, to-dos, a quick note and attendance per course. People can mark classes, tick to-dos, open the calendar, notes, classes and settings screens, and try a dim standby clock. All data is made up and nothing is saved."><style>${css.outputFiles[0].text}</style></head><body><div id="app"><nav id="rail" aria-label="Screens"></nav><main id="screen"></main></div><div id="banner" role="status" aria-live="polite"></div><div id="standby" hidden></div><script>${js.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`);

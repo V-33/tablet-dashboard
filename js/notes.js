@@ -1,0 +1,94 @@
+import { h, button, confirmSheet } from './ui.js';
+import { listNotes, getFile, deleteNote, saveNote, keepSafe } from './notes-db.js';
+import { newId } from './model.js';
+
+const MAX_EDGE = 2560, MAX_MB = 100;
+async function shrink(blob, edge, always) {
+  const bmp = await createImageBitmap(blob), k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+  if (k === 1 && !always) { bmp.close(); return blob; }
+  const c = h('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  const out = await new Promise((ok) => c.toBlob(ok, blob.type === 'image/png' && !always ? 'image/png' : 'image/jpeg', 0.86)); c.width = c.height = 0; return out;
+}
+const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+
+export async function importFile(file) {
+  const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!pdf && !file.type.startsWith('image/')) throw new Error('is not a PDF or a picture');
+  if (file.size > MAX_MB * 1e6) throw new Error(`is larger than ${MAX_MB} MB`);
+  const blob = pdf ? file : await shrink(file, MAX_EDGE);
+  const thumb = pdf ? '' : await dataUrl(await shrink(blob, 144, true));
+  const note = { id: newId(), kind: pdf ? 'pdf' : 'image', title: file.name.replace(/\.[^.]+$/, ''), text: '', thumb, size: blob.size, changed: Date.now() };
+  await saveNote(note, new Blob([blob], { type: pdf ? 'application/pdf' : blob.type })); keepSafe();
+  return note;
+}
+
+export function notesScreen({ notify }) {
+  let notes = [], current = null, clean = () => {}, gone = false, timer = 0, pending = null, openRun = 0;
+  const list = h('section', { class: 'panel pad scroll' }), view = h('section', { class: 'panel viewer' });
+  const input = h('input', { type: 'file', accept: 'application/pdf,image/*', multiple: true, hidden: true, onchange: () => bring([...input.files]) });
+  const el = h('div', { class: 'page rise' }, h('header', null, h('h1', null, 'Notes'), input, button('Import PDF or picture', () => input.click()), button('New note', fresh, 'main')), h('div', { class: 'notes' }, list, view));
+
+  const flush = async () => { clearTimeout(timer); const n = pending; pending = null; if (n) try { await saveNote(n); } catch { notify('The note could not be saved. Storage may be full.'); } };
+  const later = (n) => { n.changed = Date.now(); pending = n; clearTimeout(timer); timer = setTimeout(flush, 500); drawList(); };
+  async function fresh() { await flush(); const n = { id: newId(), kind: 'text', title: '', text: '', changed: Date.now() }; notes.unshift(n); show(n); view.querySelector('textarea')?.focus(); }
+  async function bring(files) {
+    input.value = '';
+    for (const f of files) { try { const n = await importFile(f); notes.unshift(n); show(n); } catch (e) { notify(`${f.name} ${/^is /.test(e.message) ? e.message : 'could not be opened'}.`); } }
+  }
+  const nameOf = (n) => n.title || n.text.trim().split('\n')[0].slice(0, 60) || 'New note';
+  function drawList() {
+    list.replaceChildren(...(notes.length ? notes.map((n) => h('button', { type: 'button', class: 'item', 'aria-current': n === current ? 'true' : null, onclick: () => show(n) },
+      n.thumb ? h('img', { src: n.thumb, alt: '' }) : h('span', { class: 'ph' }, n.kind === 'pdf' ? 'PDF' : 'Text'), h('span', { class: 'g' }, h('div', { class: 'n' }, nameOf(n)), h('div', { class: 'dim' }, new Date(n.changed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))))) : [h('p', { class: 'dim' }, 'No notes yet. They stay on this tablet.')]));
+  }
+  const remove = (n) => confirmSheet('Delete this note?', 'This cannot be undone.', 'Delete', async () => { pending = null; clearTimeout(timer); await deleteNote(n.id); notes = notes.filter((x) => x !== n); show(notes[0] || null); });
+  async function show(n) {
+    const run = ++openRun; if (pending && pending !== n) await flush();
+    if (run !== openRun) return;
+    clean(); clean = () => {}; current = n; drawList();
+    if (!n) return view.replaceChildren(h('p', { class: 'dim pad' }, 'Pick a note, or start a new one.'));
+    const title = h('input', { class: 'field title', value: n.title, placeholder: 'Title', 'aria-label': 'Title', oninput: () => { n.title = title.value; later(n); } });
+    const bar = h('div', { class: 'row' }, title), del = button('Delete', () => remove(n), 'danger');
+    if (n.kind === 'text') {
+      const text = h('textarea', { class: 'field', placeholder: 'Write here', 'aria-label': 'Note', oninput: () => { n.text = text.value; later(n); } }); text.value = n.text;
+      bar.append(del); return view.replaceChildren(bar, text);
+    }
+    const stage = h('div', { class: 'stage' }, h('p', { class: 'dim' }, 'Opening')); view.replaceChildren(bar, stage);
+    try {
+      const blob = await getFile(n.id); if (run !== openRun || gone) return;
+      if (!blob) throw new Error('missing');
+      n.kind === 'pdf' ? await showPdf(blob, stage, bar, run) : showImage(blob, stage, bar, n);
+    } catch (e) { if (run === openRun) stage.replaceChildren(h('p', { class: 'warn' }, e?.name === 'PasswordException' ? 'This PDF is locked with a password.' : 'This file could not be opened.')); }
+    if (run === openRun) bar.append(del);
+  }
+  function showImage(blob, stage, bar, n) {
+    const url = URL.createObjectURL(blob); clean = () => URL.revokeObjectURL(url);
+    const zoom = button('Actual size', () => { zoom.textContent = stage.classList.toggle('full') ? 'Fit' : 'Actual size'; });
+    stage.replaceChildren(h('img', { src: url, alt: n.title })); bar.append(zoom);
+  }
+  // One page is drawn at a time and the worker is shut down on leaving, to stay light on memory.
+  async function showPdf(blob, stage, bar, run) {
+    const lib = await import(new URL('../vendor/pdf/pdf.min.mjs', import.meta.url).href), base = new URL('../vendor/pdf/', import.meta.url).href;
+    lib.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.mjs`;
+    const task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), standardFontDataUrl: `${base}standard_fonts/`, wasmUrl: `${base}wasm/`, isEvalSupported: false, disableAutoFetch: true });
+    const stop = () => task.destroy(); if (run !== openRun || gone) return stop(); clean = stop;
+    const doc = await task.promise; if (run !== openRun) return;
+    let page = 1, zoom = 1, busy = null;
+    const where = h('span', { class: 'dim' });
+    const draw = async () => {
+      busy?.cancel(); where.textContent = `${page} of ${doc.numPages}`;
+      const want = page, p = await doc.getPage(page); if (want !== page || run !== openRun) return;
+      const one = p.getViewport({ scale: 1 }), dpr = Math.min(devicePixelRatio || 1, 2), fit = Math.min((stage.clientWidth - 8) / one.width, (stage.clientHeight - 8) / one.height);
+      let scale = fit * zoom * dpr; scale = Math.min(scale, Math.sqrt(6e6 / (one.width * one.height))); // at most 6 million pixels
+      const vp = p.getViewport({ scale }), c = h('canvas', { role: 'img', 'aria-label': `Page ${page}` }); c.width = vp.width; c.height = vp.height;
+      c.style.width = `${one.width * fit * zoom}px`; c.style.height = `${one.height * fit * zoom}px`;
+      busy = p.render({ canvas: c, viewport: vp });
+      try { await busy.promise; if (run === openRun) { const old = stage.querySelector('canvas'); stage.replaceChildren(c); if (old) old.width = old.height = 0; stage.scrollTop = 0; } } catch (e) { if (e.name !== 'RenderingCancelledException') throw e; } finally { p.cleanup(); }
+    };
+    const turn = (d) => () => { const to = Math.min(doc.numPages, Math.max(1, page + d)); if (to !== page) { page = to; draw(); } };
+    const z = button('Zoom in', () => { zoom = zoom === 1 ? 2 : 1; z.textContent = zoom === 1 ? 'Zoom in' : 'Fit'; draw(); });
+    bar.append(z, button('Back', turn(-1)), where, button('Next', turn(1))); await draw();
+  }
+  listNotes().then((l) => { if (!gone) { notes = l; drawList(); if (!current) show(notes[0] || null); } }).catch(() => { list.replaceChildren(h('p', { class: 'warn' }, 'Notes cannot be opened in this browser.')); });
+  return { el, update() {}, leave() { gone = true; openRun++; clean(); flush(); } };
+}

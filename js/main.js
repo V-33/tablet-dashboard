@@ -1,0 +1,83 @@
+import { openStore } from './store.js';
+import { makeModel } from './model.js';
+import { makePower } from './power.js';
+import { h, s, icon, banner } from './ui.js';
+import { now, hhmm, span } from './clock.js';
+import { dueReminders } from './schedule.js';
+import { homeScreen } from './home.js';
+import { calendarScreen } from './calendar.js';
+import { notesScreen } from './notes.js';
+import { classesScreen } from './classes.js';
+import { settingsScreen } from './settings.js';
+
+export function start({ storage, online = true } = {}) {
+  const store = openStore(storage), model = makeModel(store, { online });
+  const screens = { home: ['Home', homeScreen], calendar: ['Calendar', calendarScreen], notes: ['Notes', notesScreen], classes: ['Classes', classesScreen], settings: ['Settings', settingsScreen] };
+  const main = document.getElementById('screen'), rail = document.getElementById('rail'), root = document.documentElement;
+  const reminded = new Set(); let current, name, tips = '';
+  const go = (to) => { name = screens[to] ? to : 'home'; location.hash = name === 'home' ? '' : name; };
+
+  const fill = s('rect', { class: 'fill', x: 4, y: 4, width: 26, height: 10, rx: 2.5, fill: '#2fe07d' }), pct = h('div');
+  const cell = h('div', { id: 'battery', hidden: true }, s('svg', { width: 40, height: 18, viewBox: '0 0 40 18', 'aria-hidden': 'true' }, s('rect', { x: 1, y: 1, width: 32, height: 16, rx: 5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('path', { d: 'M36 6v6', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }), fill), pct);
+  const power = makePower({
+    model,
+    onBattery({ level, plugged }) {
+      cell.hidden = false; pct.replaceChildren(`${level}%`, h('div', null, plugged ? 'Charging' : ''));
+      fill.style.transform = `scaleX(${level / 100})`; fill.setAttribute('fill', level <= 20 ? '#ff7468' : '#2fe07d');
+      const tip = plugged && level >= 80 ? 'full' : !plugged && level <= 20 ? 'low' : '';
+      if (tip && tip !== tips && store.state.batteryTips && !power.asleep()) { banner(tip === 'full' ? `Battery at ${level}%. You can unplug it.` : `Battery at ${level}%. Time to charge.`, { stay: 20000 }); tips = tip; } else if (!tip) tips = '';
+    },
+    onWake() { open(); current.ignite?.(); tick(); },
+    onSleep() { document.getElementById('banner').replaceChildren(); current?.leave?.(); main.replaceChildren(); current = null; }, // free the screen's memory
+  });
+  const ctx = { model, go, notify: banner, power };
+
+  const tabs = Object.entries(screens).map(([k, [label]]) => h('button', { type: 'button', 'data-k': k, onclick: () => go(k) }, icon(k), label));
+  rail.append(...tabs, h('button', { type: 'button', class: 'last', onclick: () => power.sleep({ manual: true }) }, s('svg', { width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: 'M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z' })), 'Standby'),
+    h('button', { type: 'button', onclick: () => power.sleep({ hidden: true, manual: true }) }, icon('hide'), 'Hide'), cell);
+
+  function open() {
+    name = screens[location.hash.slice(1)] ? location.hash.slice(1) : 'home';
+    current?.leave?.(); current = screens[name][1](ctx);
+    tabs.forEach((b) => (b.dataset.k === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    main.replaceChildren(current.el); current.update();
+  }
+  let queued = false;
+  store.onChange(() => { root.classList.toggle('calm', !store.state.effects); if (queued || power.asleep()) return; queued = true; queueMicrotask(() => { queued = false; current?.update(); }); });
+  addEventListener('hashchange', () => { if (!power.asleep()) open(); });
+
+  let timer, minute = '', synced = 0;
+  function remind(t) {
+    const lead = store.state.remindMinutes; if (!lead) return;
+    for (const e of dueReminders(model.entries(t), t, lead, reminded)) {
+      reminded.add(e.id);
+      if (power.hidden()) continue; // Hide means nothing private appears by itself
+      power.wake(); current?.pulse?.();
+      banner(`${e.title} in ${span(e.start - t)}${e.place ? `, ${e.place}` : ''}`, { stay: 60000 });
+    }
+  }
+  function tick() {
+    clearTimeout(timer);
+    const t = now(), key = hhmm(t);
+    if (key !== minute) {
+      minute = key; remind(t); if (!power.asleep()) current?.update();
+      const every = power.asleep() || power.battery.plugged === false ? 30 : 10;
+      if (t - synced >= every * 60000 && !document.hidden) { synced = +t; model.sync(); model.weather(); }
+    }
+    power.tick();
+    const left = 60000 - (now() % 60000) + 30;
+    timer = setTimeout(tick, power.asleep() ? left : Math.min(left, 15000));
+  }
+  document.addEventListener('visibilitychange', () => { root.classList.toggle('away', document.hidden); if (!document.hidden) tick(); });
+  addEventListener('online', () => { model.sync(); model.weather(); });
+  // Another window of the app saved something: read it again rather than overwrite it.
+  addEventListener('storage', (e) => { if (e.key?.startsWith('td.')) location.reload(); });
+
+  root.classList.toggle('calm', !store.state.effects);
+  open(); current.ignite?.(); power.start(); tick();
+  return { store, model, power, tick };
+}
+if (!globalThis.DASH_DEMO) {
+  start();
+  if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => {});
+}
