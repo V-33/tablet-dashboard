@@ -47,6 +47,10 @@ Google can refuse a normal sign-in inside kiosk browsers. So a small script in y
 
 Do not leave it on the charger all day. Set a smart plug to a few short charging periods, and keep the charge between about 20% and 80%. The dashboard asks you to unplug at 80% and plug in at 20%.
 
+## Academic calendar
+
+Import from VTOP also reads the academic calendar for General Semester. Holidays and non-instructional days show no classes and ask for no attendance. A working Saturday with, say, Friday day order shows Friday's timetable. To change a day yourself, tap its date in **Calendar**. That choice stays when you import again. Import again when the university changes its calendar.
+
 ## Exam mode
 
 Turn it on in **Exams**. Home then shows the next exam with its date and time, and on the day the time and venue in large type. Below it are the topics left to cover, the topics left to revise, and the notes linked to that course. Tap a topic when you have covered it, and again when you have revised it. Tap an exam at the bottom to look ahead. A reminder comes an hour before.

@@ -105,6 +105,7 @@ select.field{appearance:none}
 .week .nowline{position:absolute;left:0;right:0;height:2px;background:var(--acc)}.week .nowline i{position:absolute;left:-6px;top:-5px;width:12px;height:12px;border-radius:50%;background:var(--acc)}
 .blk{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden;border-radius:9px;padding:4px 8px;font-size:15px;line-height:1.2;background:#24405a;color:#e6f4ff;border:1px solid #060708}
 .blk.class{background:#4a3a0a;color:#ffeeb0}.blk.attended{background:#103c25;color:#c2ffdc}.blk.missed{background:#4c1c18;color:#ffd4cf}.blk.cancelled{background:#26292c;color:var(--dim);text-decoration:line-through}
+.week .date{display:block;width:100%;min-height:40px;text-align:left}.chip.day{background:#5a3a1c;white-space:normal}
 .chip{display:block;width:100%;margin-top:4px;padding:2px 8px;border-radius:8px;background:#24405a;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .line{width:100%;display:flex;align-items:center;gap:14px;min-height:62px;border-top:1px solid var(--line);padding:8px 0}
 .line:first-child{border-top:0}.line .g{flex:1}

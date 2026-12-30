@@ -95,7 +95,7 @@ export function homeScreen({ model, go, notify }) {
   }
 
   function drawToday(entries, t) {
-    set(todayCount, entries.length ? `${entries.filter((e) => e.allDay || e.end > t).length} left` : '');
+    set(todayCount, entries.some((e) => e.kind !== 'day') ? `${entries.filter((e) => e.kind !== 'day' && (e.allDay || e.end > t)).length} left` : '');
     if (!entries.length) return todayList.replaceChildren(h('div', { class: 'empty' }, h('p', { class: 'dim' }, store.state.slots.length || model.linked() ? 'Nothing on today.' : 'Add your timetable, or link Google Calendar in Settings.'), store.state.slots.length || model.linked() ? '' : button('Add classes', () => go('classes'))));
     todayList.replaceChildren(...entries.map((e) => {
       const live = !e.allDay && e.start <= t && e.end > t, past = !e.allDay && e.end <= t, m = model.markOf(e.id);

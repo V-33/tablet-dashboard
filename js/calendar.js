@@ -1,4 +1,5 @@
 import { h, button, sheet } from './ui.js';
+import { dayTitle } from './academic.js';
 import { now, addDays, hhmm, DAYS, shortDate } from './clock.js';
 import { dayKey } from './schedule.js';
 import { dayRange } from './dial.js';
@@ -10,6 +11,16 @@ export function eventSheet(model, e) {
     e.kind === 'class' && e.start <= now() ? h('div', { class: 'marks' }, [['attended', 'Attended'], ['missed', 'Missed'], ['cancelled', 'Cancelled']]
       .map(([k, t]) => button(t, () => { model.mark(e, k); close(); }, '', { 'aria-pressed': String(model.markOf(e.id) === k) }))) : '',
     h('div', { class: 'acts' }, button('Close', close))));
+}
+// For when the university changes a day after the calendar was imported.
+function daySheet(model, d) {
+  const { store } = model, k = dayKey(d), x = store.state.days[k];
+  sheet(shortDate(d), (close) => {
+    const pick = h('select', { class: 'field' }, h('option', { value: '' }, 'As usual'), h('option', { value: 'off' }, 'No classes'), [1, 2, 3, 4, 5, 6, 0].filter((n) => n !== d.getDay()).map((n) => h('option', { value: n }, `${DAYS[n]} timetable`)));
+    pick.value = x?.off ? 'off' : x?.order !== undefined && x.order !== d.getDay() ? String(x.order) : '';
+    const save = () => { const v = pick.value; store.save('state', { days: { ...store.state.days, [k]: v === 'off' ? { ...(x?.off ? x : {}), off: true, mine: true } : { order: v === '' ? d.getDay() : +v, mine: true } } }); close(); };
+    return h('div', { class: 'form' }, dayTitle(d, store.state.days) ? h('p', null, dayTitle(d, store.state.days)) : '', h('label', null, 'Classes on this day', pick), h('p', { class: 'dim' }, 'A day you set here stays that way when you import from VTOP again.'), h('div', { class: 'acts' }, button('Cancel', close), button('Save', save, 'main')));
+  });
 }
 // Side by side when two things overlap.
 function lanes(list) {
@@ -36,8 +47,8 @@ export function calendarScreen({ model }) {
     title.textContent = `${monday.getDate()}${monday.getMonth() === last.getMonth() ? '' : ` ${monday.toLocaleDateString('en-GB', { month: 'long' })}`} to ${last.getDate()} ${last.toLocaleDateString('en-GB', { month: 'long' })}`;
     const hours = Array.from({ length: (hi - lo) / 2 - 1 }, (_, i) => lo + 2 + i * 2);
     const line = (x, cls = 'ln') => { const n = h('div', { class: cls }, cls === 'ln' ? '' : h('i')); n.style.top = pos(x); return n; };
-    grid.replaceChildren(h('div'), ...days.map(({ d, list }) => h('div', { class: `d ${dayKey(d) === dayKey(t) ? 'on' : ''}` }, `${DAYS[d.getDay()].slice(0, 3)} `, h('b', null, String(d.getDate())),
-      list.filter((e) => e.allDay).map((e) => h('button', { type: 'button', class: 'chip', onclick: () => eventSheet(model, e) }, e.title)))),
+    grid.replaceChildren(h('div'), ...days.map(({ d, list }) => h('div', { class: `d ${dayKey(d) === dayKey(t) ? 'on' : ''}` }, h('button', { type: 'button', class: 'date', 'aria-label': `Classes on ${shortDate(d)}`, onclick: () => daySheet(model, d) }, `${DAYS[d.getDay()].slice(0, 3)} `, h('b', null, String(d.getDate()))),
+      list.filter((e) => e.allDay).map((e) => h('button', { type: 'button', class: `chip ${e.kind}`, onclick: () => (e.kind === 'day' ? daySheet(model, d) : eventSheet(model, e)) }, e.title)))),
     h('div', { class: 'hrs' }, hours.map((x) => { const n = h('span', null, String(x)); n.style.top = pos(x); return n; })),
     ...days.map(({ d, list }) => h('div', { class: `lane ${dayKey(d) === dayKey(t) ? 'on' : ''}` }, hours.map((x) => line(x)),
       dayKey(d) === dayKey(t) ? line((t - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 3600000, 'nowline') : '',

@@ -1,3 +1,4 @@
+import { weekdayFor, dayTitle } from './academic.js';
 // Merges the weekly timetable with calendar events, and answers "now and next".
 export function atTime(day, hhmm) {
   const [h, m] = hhmm.split(':').map(Number);
@@ -15,12 +16,14 @@ export function dayKey(d) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function entriesFor(day, { slots = [], courses = [], events = [] }) {
+export function entriesFor(day, { slots = [], courses = [], events = [], days = {} }) {
   const from = new Date(day.getFullYear(), day.getMonth(), day.getDate());
   const to = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
   const names = new Map(courses.map((c) => [c.id, c.name]));
+  const weekday = weekdayFor(day, days), note = dayTitle(day, days);
+  const special = note ? [{ kind: 'day', id: `day:${dayKey(day)}`, title: note, place: '', allDay: true, start: from, end: to }] : [];
   const classes = slots
-    .filter((s) => s.day === day.getDay() && names.has(s.courseId))
+    .filter((s) => s.day === weekday && names.has(s.courseId))
     .map((s) => ({
       kind: 'class', id: `${s.id}@${dayKey(day)}`, slotId: s.id, courseId: s.courseId,
       title: names.get(s.courseId), place: s.room || '', allDay: false,
@@ -32,7 +35,7 @@ export function entriesFor(day, { slots = [], courses = [], events = [] }) {
       allDay: !!e.allDay, start: parseWhen(e.start), end: parseWhen(e.end),
     }))
     .filter((e) => e.start < to && (e.end > from || (e.start >= from && +e.start === +e.end)));
-  return [...classes, ...fromCalendar]
+  return [...special, ...classes, ...fromCalendar]
     .sort((a, b) => b.allDay - a.allDay || a.start - b.start || a.end - b.end);
 }
 

@@ -2,6 +2,7 @@ import { h, button, sheet } from './ui.js';
 import { now, shortDate } from './clock.js';
 import { dayKey, parseWhen } from './schedule.js';
 import { readVtop, applyVtop, tablesFrom, tablesFromText, bookmark, appReader, VTOP } from './vtop.js';
+import { countDays } from './academic.js';
 import { readExamTable, examsToState } from './exams.js';
 import { tablet } from './tablet.js';
 
@@ -19,10 +20,12 @@ export function importSheet({ model, notify }, given = '') {
         const got = readVtop(tables), other = !got.exams.length && plain ? readExamTable(plain).exams : [];
         if (got.slots.length) lines.push(`Timetable: ${count(got.slots.length, 'class', 'classes')} a week`);
         if (got.attendance.length) lines.push(`Attendance: ${count(got.attendance.length, 'course')}`);
+        if (got.calendar) { const n = countDays(got.calendar.days); lines.push(`Academic calendar, ${shortDate(parseWhen(got.calendar.from))} to ${shortDate(parseWhen(got.calendar.to))}: ${count(n.off, 'weekday')} without classes, ${count(n.swapped, 'day')} on another day's timetable`); }
+        else if (got.calendarTried) lines.push('The academic calendar could not be read, so holidays stay as they are.');
         const exams = got.exams.length ? got.exams : other;
         if (exams.length) lines.push(`Exams: ${exams.map((x) => `${x.name}, ${shortDate(parseWhen(x.date))}`).join('; ')}`);
         if (got.skipped) lines.push(`${count(got.skipped, 'exam')} without a date or time yet`);
-        if (got.slots.length || got.attendance.length || got.exams.length) next = applyVtop(store.state, got, dayKey(now()));
+        if (got.slots.length || got.attendance.length || got.exams.length || got.calendar) next = applyVtop(store.state, got, dayKey(now()));
         else if (other.length) next = examsToState(store.state, other);
       } catch { lines = []; next = null; }
       out.replaceChildren(...(lines.length ? lines.map((x) => h('p', null, x)) : [h('p', { class: 'warn' }, 'No timetable, attendance or exams found in that. Copy the whole page or table and try again.')]));
