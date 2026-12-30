@@ -9,14 +9,15 @@ import { homeScreen } from './home.js';
 import { calendarScreen } from './calendar.js';
 import { notesScreen } from './notes.js';
 import { classesScreen } from './classes.js';
+import { examHome, examsScreen } from './exam-screens.js';
 import { settingsScreen } from './settings.js';
 
 export function start({ storage, online = true } = {}) {
   const store = openStore(storage), model = makeModel(store, { online });
-  const screens = { home: ['Home', homeScreen], calendar: ['Calendar', calendarScreen], notes: ['Notes', notesScreen], classes: ['Classes', classesScreen], settings: ['Settings', settingsScreen] };
+  const screens = { home: ['Home', (c) => (store.state.examMode ? examHome : homeScreen)(c)], calendar: ['Calendar', calendarScreen], notes: ['Notes', notesScreen], classes: ['Classes', classesScreen], exams: ['Exams', examsScreen], settings: ['Settings', settingsScreen] };
   const main = document.getElementById('screen'), rail = document.getElementById('rail'), root = document.documentElement;
   const reminded = new Set(); let current, name, tips = '';
-  const go = (to) => { name = screens[to] ? to : 'home'; location.hash = name === 'home' ? '' : name; };
+  const go = (to) => { name = screens[to] ? to : 'home'; const at = location.hash; location.hash = name === 'home' ? '' : name; if (location.hash === at) open(); };
 
   const fill = s('rect', { class: 'fill', x: 4, y: 4, width: 26, height: 10, rx: 2.5, fill: '#2fe07d' }), pct = h('div');
   const cell = h('div', { id: 'battery', hidden: true }, s('svg', { width: 40, height: 18, viewBox: '0 0 40 18', 'aria-hidden': 'true' }, s('rect', { x: 1, y: 1, width: 32, height: 16, rx: 5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('path', { d: 'M36 6v6', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }), fill), pct);
@@ -31,7 +32,7 @@ export function start({ storage, online = true } = {}) {
     onWake() { open(); current.ignite?.(); tick(); },
     onSleep() { document.getElementById('banner').replaceChildren(); current?.leave?.(); main.replaceChildren(); current = null; }, // free the screen's memory
   });
-  const ctx = { model, go, notify: banner, power };
+  const ctx = { model, go, notify: banner, power, wanted: '', openNote(id) { ctx.wanted = id; go('notes'); } };
 
   const tabs = Object.entries(screens).map(([k, [label]]) => h('button', { type: 'button', 'data-k': k, onclick: () => go(k) }, icon(k), label));
   rail.append(...tabs, h('button', { type: 'button', class: 'last', onclick: () => power.sleep({ manual: true }) }, s('svg', { width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: 'M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z' })), 'Standby'),
@@ -39,7 +40,7 @@ export function start({ storage, online = true } = {}) {
 
   function open() {
     name = screens[location.hash.slice(1)] ? location.hash.slice(1) : 'home';
-    current?.leave?.(); current = screens[name][1](ctx);
+    current?.leave?.(); current = screens[name][1](ctx); ctx.wanted = '';
     tabs.forEach((b) => (b.dataset.k === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     main.replaceChildren(current.el); current.update();
   }
@@ -49,8 +50,9 @@ export function start({ storage, online = true } = {}) {
 
   let timer, minute = '', synced = 0;
   function remind(t) {
-    const lead = store.state.remindMinutes; if (!lead) return;
-    for (const e of dueReminders(model.entries(t), t, lead, reminded)) {
+    const lead = store.state.remindMinutes, all = model.entries(t); if (!lead) return;
+    const due = [...dueReminders(all.filter((e) => e.kind !== 'exam'), t, lead, reminded), ...dueReminders(all.filter((e) => e.kind === 'exam'), t, Math.max(60, lead), reminded)]; // an hour for exams
+    for (const e of due) {
       reminded.add(e.id);
       if (power.hidden()) continue; // Hide means nothing private appears by itself
       power.wake(); current?.pulse?.();

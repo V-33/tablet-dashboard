@@ -39,7 +39,7 @@ export function makeDial() {
           const [x, y] = at(96, ang(lo + i * 2));
           return s('text', { x, y: +y + 6, 'text-anchor': 'middle', 'font-size': 17, fill: '#f1efe8' }, String(lo + i * 2));
         }));
-        arcs.replaceChildren(...timed.map((e) => s('path', { d: arc(133, ang(hour(e.start, day)), Math.max(ang(hour(e.start, day)) + 1, ang(hour(e.end, day)))), 'stroke-width': 7, stroke: e.kind === 'class' ? '#ffd43a' : '#62c8ff', 'stroke-opacity': e.end <= now ? 0.4 : 1 })));
+        arcs.replaceChildren(...timed.map((e) => s('path', { d: arc(133, ang(hour(e.start, day)), Math.max(ang(hour(e.start, day)) + 1, ang(hour(e.end, day)))), 'stroke-width': 7, stroke: { class: '#ffd43a', exam: '#ff8a3a' }[e.kind] || '#62c8ff', 'stroke-opacity': e.end <= now ? 0.4 : 1 })));
       }
       angle = ang(hour(now, day)); needle.style.transform = spin(angle);
       time.textContent = hhmm(now); el.setAttribute('aria-label', `Time ${hhmm(now)}`);

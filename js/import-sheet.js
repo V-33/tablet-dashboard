@@ -1,0 +1,41 @@
+import { h, button, sheet } from './ui.js';
+import { now, shortDate } from './clock.js';
+import { dayKey, parseWhen } from './schedule.js';
+import { readVtop, applyVtop, tablesFrom, tablesFromText, bookmark } from './vtop.js';
+import { readExamTable, examsToState } from './exams.js';
+
+export function importSheet({ model, notify }) {
+  const { store } = model;
+  sheet('Import from VTOP', (close) => {
+    const text = h('textarea', { class: 'field', rows: 3, 'aria-label': 'Paste here', placeholder: 'Paste here' });
+    const out = h('div', { class: 'scroll found', role: 'status' }), ok = button('Import', save, 'main', { disabled: true });
+    let next = null;
+    const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+    function look(tables, plain) {
+      next = null; let lines = [];
+      try {
+        const got = readVtop(tables), other = !got.exams.length && plain ? readExamTable(plain).exams : [];
+        if (got.slots.length) lines.push(`Timetable: ${count(got.slots.length, 'class', 'classes')} a week`);
+        if (got.attendance.length) lines.push(`Attendance: ${count(got.attendance.length, 'course')}`);
+        const exams = got.exams.length ? got.exams : other;
+        if (exams.length) lines.push(`Exams: ${exams.map((x) => `${x.name}, ${shortDate(parseWhen(x.date))}`).join('; ')}`);
+        if (got.skipped) lines.push(`${count(got.skipped, 'exam')} without a date or time yet`);
+        if (got.slots.length || got.attendance.length || got.exams.length) next = applyVtop(store.state, got, dayKey(now()));
+        else if (other.length) next = examsToState(store.state, other);
+      } catch { lines = []; next = null; }
+      out.replaceChildren(...(lines.length ? lines.map((x) => h('p', null, x)) : [h('p', { class: 'warn' }, 'No timetable, attendance or exams found in that. Copy the whole page or table and try again.')]));
+      ok.disabled = !next;
+    }
+    text.addEventListener('paste', (e) => {
+      const html = e.clipboardData?.getData('text/html'), plain = e.clipboardData?.getData('text/plain') || '';
+      e.preventDefault(); text.value = plain.slice(0, 200); // the full copy can be large, so only a glimpse is shown
+      try { const tables = plain.startsWith('TDV1') || !html ? tablesFromText(plain) : tablesFrom(html); look(tables.length ? tables : tablesFromText(plain), plain); } catch { look([], ''); }
+    });
+    text.addEventListener('input', () => { try { look(tablesFromText(text.value), text.value); } catch { look([], ''); } });
+    function save() { store.save('state', next); close(); notify('Imported from VTOP', { stay: 3000 }); }
+    const copy = button('Copy bookmark', async () => { try { await navigator.clipboard.writeText(bookmark()); copy.textContent = 'Copied'; } catch { text.value = bookmark(); text.select(); } });
+    return h('div', { class: 'form' },
+      h('p', { class: 'dim' }, 'Sign in to VTOP in Chrome yourself, tap the bookmark, then copy and paste here. Without the bookmark, copy the timetable, attendance or exam page and paste them one at a time. Your password never comes here.'),
+      text, out, h('div', { class: 'acts' }, h('span', { class: 'push' }, copy), button('Cancel', close), ok));
+  });
+}

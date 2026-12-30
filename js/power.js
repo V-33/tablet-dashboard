@@ -1,7 +1,8 @@
 // Battery, brightness and standby. Uses Fully Kiosk's controls when it offers them.
 import { h, calm } from './ui.js';
 import { makeDial } from './dial.js';
-import { now, hhmm } from './clock.js';
+import { upcoming, examStart, dayWord } from './exams.js';
+import { now, hhmm, shortDate } from './clock.js';
 import { nowNext } from './schedule.js';
 
 const fully = () => globalThis.fully;
@@ -42,7 +43,9 @@ export function makePower({ model, onBattery, onWake, onSleep }) {
     if (off) return;
     dial.update(entries, t);
     const { now: cur, next } = nowNext(entries, t);
-    const lines = [next ? `${next.title} at ${hhmm(next.start)}${next.place ? `, ${next.place}` : ''}` : cur ? `${cur.title} until ${hhmm(cur.end)}` : ''];
+    const exam = !privately && store.state.standbyNext && store.state.examMode && !next && upcoming(store.state.exams, t).find((x) => examStart(x) > t);
+    const examName = exam && store.state.courses.find((c) => c.id === exam.courseId)?.name;
+    const lines = [exam && !cur ? `${examName || ''} exam, ${dayWord(exam.date, t) || shortDate(examStart(exam))} at ${hhmm(examStart(exam))}`.trim() : next ? `${next.title} at ${hhmm(next.start)}${next.place ? `, ${next.place}` : ''}` : cur ? `${cur.title} until ${hhmm(cur.end)}` : ''];
     if (battery.level !== null && battery.level <= 20 && !battery.plugged) lines.push(`Battery ${battery.level}%`);
     info.replaceChildren(...lines.filter(Boolean).map((x) => h('div', null, x)));
     // A few pixels of drift each minute, so nothing sits on the same spot all day.
