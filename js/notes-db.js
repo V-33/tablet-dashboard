@@ -16,8 +16,9 @@ async function run(mode, work) {
 }
 export const listNotes = async () => (await run('readonly', (n, f, out) => out(n.getAll()))).sort((a, b) => b.changed - a.changed);
 export const getFile = (id) => run('readonly', (n, f, out) => out(f.get(id)));
-export const deleteNote = (id) => run('readwrite', (n, f) => { n.delete(id); f.delete(id); });
+const saved = (r) => { dispatchEvent(new Event('td-note-saved')); return r; };
+export const deleteNote = (id) => run('readwrite', (n, f) => { n.delete(id); f.delete(id); }).then(saved);
 // note: {id, kind: 'text' | 'pdf' | 'image', title, text, thumb, changed}
-export const saveNote = (note, blob) => run('readwrite', (n, f) => { n.put(note); if (blob) f.put(blob, note.id); });
+export const saveNote = (note, blob) => run('readwrite', (n, f) => { n.put(note); if (blob) f.put(blob, note.id); }).then(saved);
 // Asks the browser not to clear this data when space runs low.
 export const keepSafe = async () => (await navigator.storage?.persist?.()) ?? false;

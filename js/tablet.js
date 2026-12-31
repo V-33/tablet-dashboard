@@ -2,7 +2,7 @@
 export const tablet = () => globalThis.Tablet;
 export const about = () => { try { return JSON.parse(tablet().about()); } catch { return {}; } };
 
-async function pieces(blob, give) {
+export async function pieces(blob, give) {
   for (let at = 0; at < blob.size; at += 393216) {
     const bytes = new Uint8Array(await blob.slice(at, at + 393216).arrayBuffer()); let s = '';
     for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));

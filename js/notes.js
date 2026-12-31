@@ -1,7 +1,7 @@
 import { h, button, confirmSheet } from './ui.js';
 import { listNotes, getFile, deleteNote, saveNote, keepSafe } from './notes-db.js';
 import { newId } from './model.js';
-import { takePicture, canShare, shareFile } from './tablet.js';
+import { takePicture, canShare, shareFile, about } from './tablet.js';
 
 const MAX_EDGE = 2560, MAX_MB = 100;
 async function shrink(blob, edge, always) {
@@ -13,6 +13,7 @@ async function shrink(blob, edge, always) {
 }
 const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
 
+export const thumbOf = async (blob) => dataUrl(await shrink(blob, 144, true));
 export async function importFile(file, courseId = '') {
   if (file.type === 'text/plain' || (!file.type && /\.txt$/i.test(file.name))) {
     if (file.size > 1e6) throw new Error('is too long for a note');
@@ -22,8 +23,8 @@ export async function importFile(file, courseId = '') {
   if (!pdf && !file.type.startsWith('image/')) throw new Error('is not a PDF or a picture');
   if (file.size > MAX_MB * 1e6) throw new Error(`is larger than ${MAX_MB} MB`);
   const blob = pdf ? file : await shrink(file, MAX_EDGE);
-  const thumb = pdf ? '' : await dataUrl(await shrink(blob, 144, true));
-  const note = { id: newId(), kind: pdf ? 'pdf' : 'image', title: file.name.replace(/\.[^.]+$/, ''), text: '', thumb, courseId, size: blob.size, changed: Date.now() };
+  const thumb = pdf ? '' : await thumbOf(blob);
+  const note = { id: newId(), kind: pdf ? 'pdf' : 'image', type: pdf ? 'application/pdf' : blob.type, title: file.name.replace(/\.[^.]+$/, ''), text: '', thumb, courseId, size: blob.size, changed: Date.now() };
   await saveNote(note, new Blob([blob], { type: pdf ? 'application/pdf' : blob.type })); keepSafe();
   return note;
 }
@@ -61,7 +62,10 @@ export function notesScreen({ notify, model, wanted, wantedCourse }) {
     const name = nameOf(n).replace(/[\\/:*?"<>|]/g, ' ');
     try { const b = n.kind === 'text' ? new Blob([n.text], { type: 'text/plain' }) : await getFile(n.id); await shareFile(`${name}.${n.kind === 'text' ? 'txt' : n.kind === 'pdf' ? 'pdf' : b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg'}`, n.kind === 'pdf' ? new Blob([b], { type: 'application/pdf' }) : b); } catch { notify('This note could not be shared.'); }
   }
-  const remove = (n) => confirmSheet('Delete this note?', 'This cannot be undone.', 'Delete', async () => { pending = null; clearTimeout(timer); await deleteNote(n.id); notes = notes.filter((x) => x !== n); show(listed()[0] || null); });
+  // The folder on the tablet changed something: show it, but never pull text away while you type.
+  const fresher = async () => { if (gone) return; await flush(); const l = await listNotes(); if (gone || pending) return; const was = current, now = l.find((n) => n.id === was?.id); notes = l.map((n) => (was && n.id === was.id && n.changed === was.changed ? was : n)); if (was && now?.changed !== was.changed) show(now || listed()[0] || null); else drawList(); };
+  addEventListener('td-notes', fresher);
+  const remove = (n) => confirmSheet('Delete this note?', about().folder ? 'Its copy in your notes folder goes too. This cannot be undone.' : 'This cannot be undone.', 'Delete', async () => { pending = null; clearTimeout(timer); await deleteNote(n.id); notes = notes.filter((x) => x !== n); show(listed()[0] || null); });
   async function show(n) {
     const run = ++openRun; if (pending && pending !== n) await flush();
     if (run !== openRun) return;
@@ -113,5 +117,5 @@ export function notesScreen({ notify, model, wanted, wantedCourse }) {
     bar.append(z, button('Back', turn(-1)), where, button('Next', turn(1))); await draw();
   }
   listNotes().then((l) => { if (!gone) { notes = l; const open = notes.find((n) => n.id === wanted); if (open && !listed().includes(open)) choose('all'); drawList(); if (!current) show(open || listed()[0] || null); } }).catch(() => { list.replaceChildren(h('p', { class: 'warn' }, 'Notes cannot be opened in this browser.')); });
-  return { el, update() {}, leave() { gone = true; openRun++; clean(); flush(); } };
+  return { el, update() {}, leave() { gone = true; removeEventListener('td-notes', fresher); openRun++; clean(); flush(); } };
 }
