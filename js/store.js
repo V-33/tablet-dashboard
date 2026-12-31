@@ -2,7 +2,7 @@
 // separate names so a backup can never pick them up by accident.
 const EMPTY = { name: '', place: null, defaultMin: 75, remindMinutes: 10,
   standbyMinutes: 5, standbyScreen: 'auto', standbyNext: true, nightFrom: '23:00', nightTo: '06:30', effects: true, batteryTips: true,
-  courses: [], slots: [], marks: [], localTasks: [], exams: [], topics: [], ownEvents: [], todoReminders: [], days: {}, daysFrom: '', daysTo: '', examMode: false };
+  courses: [], slots: [], marks: [], localTasks: [], exams: [], topics: [], ownEvents: [], todoReminders: [], diffs: [], vtopAt: 0, vtopTerm: '', days: {}, daysFrom: '', daysTo: '', examMode: false };
 const NAMES = { state: 'td.state', bridge: 'td.bridge', cache: 'td.cache' };
 
 export function openStore(storage = localStorage) {

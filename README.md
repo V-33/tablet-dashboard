@@ -27,7 +27,11 @@ This needs the repository to stay public. Anyone who can push to `main` can chan
 
 ### 4. Import from VTOP (VIT Chennai)
 
-**Classes > Import from VTOP > Open VTOP**. Sign in on VTOP's own page, then tap **Import** at the top. Check what it found and tap **Import**. While VTOP keeps you signed in, only the last two taps are needed.
+**Classes > Import from VTOP > Open VTOP**. Sign in on VTOP's own page and the import starts by itself. Check what it found and tap **Import**.
+
+After that the button says **Sync with VTOP**. While VTOP keeps you signed in, which is about an hour, attendance refreshes every 15 minutes without a tap. When that ends, tap Sync and sign in again. VTOP asks for a captcha at each sign-in, and this app does not get around it.
+
+If VTOP shows attendance class by class, the Classes page lists the classes where it disagrees with your own mark. Classes it does not show yet keep your mark for up to 30 days.
 
 You type the password and captcha into VTOP itself. The app does not read or keep them. Import asks VTOP for the timetable, attendance and exam pages of the newest semester with a timetable, and importing twice adds nothing twice. If it fails, copy the page in VTOP and paste it in **Import from VTOP**. This is not an official VTOP feature, so check important exam times on VTOP itself.
 
@@ -101,3 +105,13 @@ Serve the folder from any HTTPS address, such as GitHub Pages (**Settings > Page
 - `node tools/build-sample.mjs out.html` makes the sample version with made-up data (needs `esbuild`).
 
 Fonts: Geist (OFL). PDF viewer: PDF.js (Apache 2.0). Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
+## Moving notes between phone, laptop and tablet
+
+The dashboard is in Android's share menu, so notes move with Quick Share and nothing goes through a cloud drive.
+
+- **To the tablet:** share a PDF, picture or text to the tablet with Quick Share. On the tablet open it with **Dashboard**. It becomes a note.
+- **From the tablet:** open a note, tap **Share**, pick Quick Share and the phone or laptop.
+- A Windows laptop needs [Quick Share for Windows](https://www.android.com/intl/en_in/quick-share/with-windows-pc/) and the same Wi-Fi. If the Wi-Fi blocks devices from seeing each other, use the phone's hotspot.
+
+Other apps on the tablet can share to it in the same way.

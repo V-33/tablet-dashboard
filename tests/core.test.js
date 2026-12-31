@@ -164,6 +164,30 @@ test('VTOP: importing twice changes nothing, and keeps what was set by hand', ()
   assert.deepEqual(one.marks.map((m) => m.id), ['hand@2026-12-30']); assert.ok(one.slots.some((s) => s.id === 'hand')); assert.equal(one.exams[0].courseId, 'mine');
   assert.equal(empty.courses[0].code, undefined); // the saved state is not changed in place
 });
+import { readDetail, postedFor } from '../js/posted.js';
+import { makeModel } from '../js/model.js';
+const HEAD = ['Sl.No', 'Attendance Date', 'Attendance Slot', 'Day / Time', 'Attendance Status'];
+const DETAIL = [HEAD, ['1', '14-Dec-2026', 'A1', 'MON,08:00-08:50', 'Present'], ['2', '21-Dec-2026', 'A1', 'MON,08:00-08:50', 'Absent'], ['3', '22-12-2026', 'A1', 'TUE,08:00-08:50', 'On Duty'], ['4', '23-Dec-2026', 'A1', 'x', 'Unknown']];
+test('VTOP: class by class, compared with your own marks', () => {
+  assert.deepEqual(readDetail(DETAIL), [{ date: '2026-12-14', start: 480, ok: true }, { date: '2026-12-21', start: 480, ok: false }, { date: '2026-12-22', start: 480, ok: true }]);
+  const base = { courses: [], slots: [], exams: [], marks: [], diffs: [] }, one = applyVtop(base, readVtop([GRID, LIST, ATT]), '2026-12-10'), os = one.courses.find((c) => c.code === 'BCSE303L').id, id = 'v:BCSE303L:1:480@';
+  const mark = (d, status) => ({ id: id + d, courseId: os, status });
+  const mine = { ...base, ...one, marks: [mark('2026-12-14', 'attended'), mark('2026-12-21', 'attended'), mark('2026-12-28', 'missed'), mark('2026-11-02', 'attended')] };
+  const sync = (s, detail, att = ATT) => ({ ...s, ...applyVtop(s, { ...readVtop([[['TDTERM', 'S1']], att, [['TDATT', ...att[1]], ...detail]]), slots: [] }, '2026-12-29') });
+  const two = sync(mine, DETAIL);
+  assert.deepEqual(two.marks.map((m) => m.id), [`${id}2026-12-28`]); // agreed and covered ones go, the class VTOP lacks stays, a month-old one goes
+  assert.deepEqual(two.diffs, [{ id: `${id}2026-12-21`, courseId: os, mine: 'attended', ok: false }]); assert.equal(two.vtopTerm, 'S1');
+  const m = makeModel({ state: { ...two, defaultMin: 75 }, bridge: {}, cache: {} }, { online: false }), c = two.courses.find((x) => x.id === os), st = m.stats(c);
+  assert.deepEqual([st.attended, st.held, m.waiting(c)], [20, 26, 1]);
+  const cls = (d) => ({ kind: 'class', id: id + d, courseId: os, start: new Date(`${d}T08:00`), end: new Date(`${d}T08:50`) }), at = new Date('2026-12-29T12:00');
+  assert.equal(m.needsMark(cls('2026-12-21'), at), false); assert.equal(m.needsMark(cls('2026-12-07'), at), true); assert.equal(m.shown(cls('2026-12-21')), 'missed'); assert.equal(m.shown(cls('2026-12-28')), 'missed');
+  assert.deepEqual(sync(two, DETAIL), two); // a second sync changes nothing
+  const fixed = sync(two, DETAIL.map((r) => (r[0] === '2' ? [...r.slice(0, 4), 'Present'] : r))); assert.deepEqual(fixed.diffs, []);
+  const failed = sync(two, []); assert.deepEqual([failed.marks, failed.courses.find((x) => x.id === os)], [two.marks, c]); // the list did not load: nothing is lost
+  // Afternoon times, and two classes of one course on a day.
+  const slots = [{ id: 'a', courseId: 'c', day: 1, start: '14:00', end: '14:50' }, { id: 'b', courseId: 'c', day: 1, start: '16:00', end: '16:50' }], pm = { id: 'c', posted: [{ date: '2026-12-21', start: 120, ok: true }] };
+  assert.equal(postedFor(pm, 'a@2026-12-21', slots).length, 1); assert.equal(postedFor(pm, 'b@2026-12-21', slots).length, 0);
+});
 test('VTOP: the bookmark only talks to VTOP', () => {
   const code = decodeURIComponent(bookmark('https://me.test/dash/')); assert.ok(code.startsWith('javascript:(async function'));
   assert.deepEqual([...code.matchAll(/https?:\/\/[^'"`]+/g)].map((m) => m[0]), ['https://me.test/dash/']); assert.ok(!/passw|captcha/i.test(code));

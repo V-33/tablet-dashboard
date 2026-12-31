@@ -5,6 +5,7 @@ import { applyQueue, sync, checkBridgeUrl } from './google.js';
 import { examEnd } from './exams.js';
 import { getWeather } from './weather.js';
 import { newId } from './ids.js';
+import { postedFor } from './posted.js';
 import { now, addDays } from './clock.js';
 import { allReminders } from './reminders.js';
 
@@ -26,14 +27,26 @@ export function makeModel(store, { online = true } = {}) {
     reminded(list) { store.save('cache', { reminded: [...store.cache.reminded, ...list.map((r) => r.key)].slice(-100) }); },
     quiet(list) { const past = list.filter((r) => r.at && r.at <= now()); if (past.length) m.reminded(past); }, // set for a time already gone: say nothing
     markOf: (id) => store.state.marks.find((x) => x.id === id)?.status || '',
+    // Your own mark, or what VTOP shows for that class.
+    shown(e) {
+      const own = m.markOf(e.id); if (own || e.kind !== 'class') return own;
+      const rows = postedFor(store.state.courses.find((c) => c.id === e.courseId), e.id, store.state.slots); return rows.length ? (rows[0].ok ? 'attended' : 'missed') : '';
+    },
     mark(entry, status) {
       const rest = store.state.marks.filter((x) => x.id !== entry.id);
       if (m.markOf(entry.id) !== status) rest.push({ id: entry.id, courseId: entry.courseId, status });
       store.save('state', { marks: rest });
     },
-    stats: (course) => courseStats(course, store.state.marks, store.state.defaultMin),
+    stats: (course) => courseStats(course, store.state.marks.filter((x) => x.courseId !== course.id || !postedFor(course, x.id, store.state.slots).length), store.state.defaultMin),
+    // Your own marks that VTOP does not show yet.
+    waiting: (course) => (course.posted ? store.state.marks.filter((x) => x.courseId === course.id && x.status !== 'cancelled' && !postedFor(course, x.id, store.state.slots).length).length : 0),
+    diffs: () => store.state.diffs.filter((d) => store.state.courses.some((c) => c.id === d.courseId)),
     // Imported attendance already counts the days before countedTo.
-    needsMark: (e, t = now()) => e.kind === 'class' && e.end <= t && !m.markOf(e.id) && !(store.state.courses.find((c) => c.id === e.courseId)?.countedTo > dayKey(e.start)),
+    needsMark(e, t = now()) {
+      if (e.kind !== 'class' || e.end > t || m.markOf(e.id)) return false;
+      const c = store.state.courses.find((x) => x.id === e.courseId);
+      return c?.posted ? !postedFor(c, e.id, store.state.slots).length : !(c?.countedTo > dayKey(e.start));
+    },
     // Classes from the last week that nobody marked, newest first.
     unmarked() {
       const t = now(); const out = [];
