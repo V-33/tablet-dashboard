@@ -69,7 +69,7 @@ export function settingsScreen({ model, notify, power }) {
       return h('div', { class: 'form' }, h('label', null, 'Backup file', f), h('label', null, 'Passphrase', p), h('p', { class: 'dim' }, 'Courses, times and settings here are replaced. Notes are added.'), err, h('div', { class: 'acts' }, button('Cancel', close), button('Open', go, 'main')));
     });
   }
-  const erase = () => confirmSheet('Erase everything on this tablet?', 'Notes, courses, attendance and the Google link are removed from this tablet. Your Google account is not touched. This cannot be undone.', 'Erase', async () => {
+  const erase = () => confirmSheet('Erase everything on this tablet?', `Notes, courses, attendance and the Google link are removed from this tablet.${about().folder ? ' Files in your notes folder stay.' : ''} Your Google account is not touched. This cannot be undone.`, 'Erase', async () => {
     tablet()?.forget(); localStorage.clear(); indexedDB.deleteDatabase('td-notes'); for (const k of await caches?.keys?.() || []) await caches.delete(k); location.reload();
   });
   const flip = (label, note, key, set) => { const b = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(!!about()[key]), onclick: () => { const on = b.getAttribute('aria-checked') !== 'true'; set(on); b.setAttribute('aria-checked', String(on)); } }); return row(label, note, b); };
@@ -77,6 +77,8 @@ export function settingsScreen({ model, notify, power }) {
   const app = () => box('App', flip('Update by itself', 'Looks for a new version of the code on GitHub every 6 hours. Nothing of yours is sent.', 'auto', (on) => tablet().setAuto(on)),
     flip('Cable testing', 'Lets a computer on the USB cable show its own copy and look inside. Turns off when the app restarts.', 'cable', (on) => tablet().setCable(on)),
     h('div', { class: 'acts' }, button('Look for an update', () => { version.textContent = 'Looking'; tablet().lookForUpdate(); })), version);
+  const folderRow = h('div'), drawFolder = () => { const f = about().folder; folderRow.replaceChildren(row('Notes folder', f ? `Your notes are copied to "${f}", with a folder for each subject. Files you put there become notes. Other apps on this tablet may see them.` : 'Copies your notes to a folder you pick, sorted by subject, so a laptop can open them over the cable.', button(f ? 'Stop' : 'Choose', () => (f ? confirmSheet('Stop using this folder?', 'Notes stay in the dashboard and the files stay in the folder. They are no longer kept the same.', 'Stop', () => { tablet().folderDrop(); setTimeout(drawFolder, 300); }) : tablet().folderPick())))); };
+  if (tablet()?.folderPick) { drawFolder(); addEventListener('td-folder', drawFolder); addEventListener('td-folder-off', drawFolder); }
   const said = () => { const a = about(); version.textContent = `Version ${a.app}, update ${a.build}. ${a.status || ''}`; };
   if (tablet()) addEventListener('td-update', said);
   const box = (title, ...k) => h('section', { class: 'panel pad' }, h('h2', null, title), ...k);
@@ -92,7 +94,7 @@ export function settingsScreen({ model, notify, power }) {
       box('Google Calendar and Tasks', google),
       box('Classes and weather', row('Town', '', place), pick('remindMinutes', 'Remind me before', mins([0, 5, 10, 15, 30], 'Never')), type('defaultMin', 'Minimum attendance %', { type: 'number', inputmode: 'numeric', min: 0, max: 100 }, (v) => Math.min(100, Math.max(0, Math.round(+v) || 0)))),
       box('Battery', toggle('batteryTips', 'Charging reminders', 'Asks you to unplug at 80% and plug in at 20%.')),
-      tablet() ? app() : '', box('Data on this tablet', h('div', { class: 'acts' }, button('Save backup', exportSheet), button('Open backup', importSheet), button('Erase', erase, 'danger')), h('p', { class: 'dim pad' }, 'Notes and attendance never leave this tablet.')))));
+      tablet() ? app() : '', box('Data on this tablet', folderRow, h('div', { class: 'acts' }, button('Save backup', exportSheet), button('Open backup', importSheet), button('Erase', erase, 'danger')), h('p', { class: 'dim pad' }, 'Notes and attendance leave this tablet only when you share them.')))));
   function update() {
     if (tablet()) said();
     place.textContent = st().place?.label.split(',')[0] || 'Choose';
@@ -100,5 +102,5 @@ export function settingsScreen({ model, notify, power }) {
       h('div', { class: 'acts' }, button('Sync now', () => model.sync()), button('Unlink', () => confirmSheet('Unlink Google?', store.cache.queue.length ? 'Changes that are still waiting to sync will be lost. The key and Google copies are removed from this tablet.' : 'The key and Google copies are removed from this tablet.', 'Unlink', () => store.forgetGoogle()), 'danger'))]
       : [h('p', { class: 'dim' }, 'Not linked. To-dos are kept on this tablet.'), h('div', { class: 'acts' }, button('Link Google', linkSheet))]));
   }
-  return { el, update, leave: () => removeEventListener('td-update', said) };
+  return { el, update, leave: () => { removeEventListener('td-update', said); removeEventListener('td-folder', drawFolder); removeEventListener('td-folder-off', drawFolder); } };
 }

@@ -11,6 +11,7 @@ import { calendarScreen } from './calendar.js';
 import { notesScreen, importFile } from './notes.js';
 import { classesScreen } from './classes.js';
 import { examHome, examsScreen } from './exam-screens.js';
+import { watchFolder } from './folder.js';
 import { receive } from './vtop.js';
 import { importSheet } from './import-sheet.js';
 import { vtopSync } from './vtop-sync.js';
@@ -21,8 +22,8 @@ export function start({ storage, online = true } = {}) {
   const store = openStore(storage), model = makeModel(store, { online });
   const screens = { home: ['Home', (c) => (store.state.examMode ? examHome : homeScreen)(c)], calendar: ['Calendar', calendarScreen], notes: ['Notes', notesScreen], classes: ['Classes', classesScreen], exams: ['Exams', examsScreen], settings: ['Settings', settingsScreen] };
   const main = document.getElementById('screen'), rail = document.getElementById('rail'), root = document.documentElement;
-  const reminded = new Set(); let current, name, updates, tips = '';
-  const go = (to) => { name = screens[to] ? to : 'home'; const at = location.hash; location.hash = name === 'home' ? '' : name; if (location.hash === at) open(); };
+  const reminded = new Set(); let current, name, updates, folder, tips = '';
+  const go = (to) => { if (to === 'notes') folder?.look(); name = screens[to] ? to : 'home'; const at = location.hash; location.hash = name === 'home' ? '' : name; if (location.hash === at) open(); };
 
   const fill = s('rect', { class: 'fill', x: 4, y: 4, width: 26, height: 10, rx: 2.5, fill: '#2fe07d' }), pct = h('div');
   const cell = h('div', { id: 'battery', hidden: true }, s('svg', { width: 40, height: 18, viewBox: '0 0 40 18', 'aria-hidden': 'true' }, s('rect', { x: 1, y: 1, width: 32, height: 16, rx: 5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), s('path', { d: 'M36 6v6', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }), fill), pct);
@@ -98,6 +99,7 @@ export function start({ storage, online = true } = {}) {
   addEventListener('td-vtop', (e) => { power.wake(); vtop.take(e.detail); });
   updates = watchUpdates({ power, notify: banner }); tablet()?.ready(); handOver();
   watchPictures(async (file, courseId) => { power.wake(); try { ctx.openNote((await importFile(file, courseId)).id); } catch { banner('The picture could not be saved. Storage may be full.'); } });
+  folder = watchFolder({ store, notify: (text, more) => { if (!power.asleep()) banner(text, more); } });
   watchFiles(async (file, last) => { power.wake(); const n = await importFile(file); if (last) { ctx.wantedCourse = ''; ctx.openNote(n.id); } }, (text) => { power.wake(); banner(text); });
   return { store, model, power, tick };
 }

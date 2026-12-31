@@ -47,12 +47,12 @@ public final class MainActivity extends Activity {
   private final Handler ui = new Handler(Looper.getMainLooper());
   private FrameLayout frame; private WebView web; private Updater updater; private ValueCallback<Uri[]> chosen;
   private volatile boolean cable; private volatile String cableStamp = "", status = ""; private volatile boolean checking; private boolean showing; static volatile boolean open; // open: the page itself can show a reminder
-  private OutputStream saving; private Uri savingTo;
+  private Folder folder; private OutputStream saving; private Uri savingTo;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     try { updater = new Updater(new java.io.File(getFilesDir(), "site"), new Updater.Bundled() { @Override public InputStream open(String p) throws IOException { return getAssets().open("site/" + p); } }, FROM); } catch (Exception e) { throw new RuntimeException(e); }
-    frame = new FrameLayout(this); frame.setBackgroundColor(Color.rgb(0x13, 0x14, 0x16)); setContentView(frame);
+    folder = new Folder(this); frame = new FrameLayout(this); frame.setBackgroundColor(Color.rgb(0x13, 0x14, 0x16)); setContentView(frame);
     getWindow().setDecorFitsSystemWindows(false);
     frame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() { @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) { v.setPadding(0, 0, 0, in.getInsets(WindowInsets.Type.ime()).bottom); return WindowInsets.CONSUMED; } });
     fill(); makePage(); if (b == null) incoming(getIntent());
@@ -100,6 +100,7 @@ public final class MainActivity extends Activity {
   private WebResourceResponse answer(Uri u) {
     String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1); InputStream in = null;
     if (path.equals("__photo")) { try { in = picture() ? new java.io.FileInputStream(Picture.file(this)) : null; } catch (IOException e) { in = null; } }
+    else if (path.startsWith("__dir/")) { try { in = folder.open(path.substring(6)); } catch (Exception e) { in = null; } }
     else if (path.startsWith("__in/")) { try { in = Shared.open(this, path.substring(5)); } catch (IOException e) { in = null; } }
     else if (Updater.safe(path)) {
       if (cable) try { in = new ByteArrayInputStream(Updater.fetch(CABLE + path)); } catch (IOException e) { /* no cable: use the copy in the app */ }
@@ -166,11 +167,11 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public void syncVtop(final String url, final String ready, final String script) { ui.post(new Runnable() { @Override public void run() { VtopSession.end(); startActivityForResult(new Intent(MainActivity.this, VtopActivity.class).putExtra("url", url).putExtra("ready", ready).putExtra("script", script), 2); } }); }
     @JavascriptInterface public void refreshVtop(final String script) { ui.post(new Runnable() { @Override public void run() { VtopSession.read(script, new VtopSession.Got() { @Override public void got(String text) { if (!isDestroyed()) tell("td-vtop-quiet", text); } }); } }); }
     @JavascriptInterface public void closeVtop() { ui.post(new Runnable() { @Override public void run() { VtopSession.end(); } }); }
-    @JavascriptInterface public void forget() { ui.post(new Runnable() { @Override public void run() { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); VtopActivity.last = null; VtopSession.end(); web.clearCache(true); } }); }
+    @JavascriptInterface public void forget() { ui.post(new Runnable() { @Override public void run() { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); VtopActivity.last = null; VtopSession.end(); folder.drop(); web.clearCache(true); } }); }
 
     @JavascriptInterface public void ready() { ui.post(new Runnable() { @Override public void run() { ui.removeCallbacks(tooLong); if (!cable) try { updater.good(); } catch (Exception e) { /* tried again next time */ } } }); }
     @JavascriptInterface public String about() {
-      try { return new JSONObject().put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName).put("build", updater.build()).put("auto", getPreferences(0).getBoolean("auto", true)).put("cable", cable).put("photo", picture()).put("vtop", VtopSession.since).put("pending", updater.pending()).put("status", status).toString(); } catch (Exception e) { return "{}"; }
+      try { return new JSONObject().put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName).put("build", updater.build()).put("auto", getPreferences(0).getBoolean("auto", true)).put("cable", cable).put("photo", picture()).put("vtop", VtopSession.since).put("folder", folder.name()).put("pending", updater.pending()).put("status", status).toString(); } catch (Exception e) { return "{}"; }
     }
     @JavascriptInterface public void takePhoto() { ui.post(new Runnable() { @Override public void run() {
       getPreferences(0).edit().putBoolean("photo", false).commit(); Picture.file(MainActivity.this).delete();
@@ -183,6 +184,13 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public boolean shareStart(String name, String type) { return Shared.start(MainActivity.this, name, type); }
     @JavascriptInterface public boolean sharePart(String base64) { return Shared.part(Base64.decode(base64, Base64.DEFAULT)); }
     @JavascriptInterface public void shareEnd() { ui.post(new Runnable() { @Override public void run() { Intent i = Shared.send(MainActivity.this); if (i != null) try { startActivity(i); } catch (Exception e) { /* nothing to share with */ } } }); }
+    @JavascriptInterface public void folderPick() { ui.post(new Runnable() { @Override public void run() { try { startActivityForResult(Folder.ask(), 4); } catch (Exception e) { /* no files app */ } } }); }
+    @JavascriptInterface public void folderDrop() { folder.drop(); }
+    @JavascriptInterface public String folderList() { return folder.list(); }
+    @JavascriptInterface public boolean folderStart(String dir, String name, String type, String over) { return folder.start(dir, name, type, over); }
+    @JavascriptInterface public boolean folderPart(String base64) { return folder.part(Base64.decode(base64, Base64.DEFAULT)); }
+    @JavascriptInterface public String folderEnd(boolean keep) { return folder.end(keep); }
+    @JavascriptInterface public void folderDelete(String id) { folder.delete(id); }
     @JavascriptInterface public void setReminders(String list) { Reminders.set(MainActivity.this, list); }
     @JavascriptInterface public void setAuto(boolean on) { getPreferences(0).edit().putBoolean("auto", on).apply(); }
     @JavascriptInterface public void lookForUpdate() { look(); }
@@ -198,6 +206,7 @@ public final class MainActivity extends Activity {
       chosen.onReceiveValue(got); chosen = null;
     } else if (ask == 3) {
       if (result == RESULT_OK) { getPreferences(0).edit().putBoolean("photo", true).commit(); tell("td-photo", ""); } else Picture.file(this).delete();
+    } else if (ask == 4) { if (result == RESULT_OK && data != null && data.getData() != null && folder.use(data.getData())) tell("td-folder", "");
     } else if (ask == 2 && fromVtop != null) { tell("td-vtop", fromVtop); fromVtop = null; }
   }
   private void fill() {

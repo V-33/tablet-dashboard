@@ -233,3 +233,21 @@ test('own reminders: when they are due, once each', () => {
   assert.deepEqual(dueNow(list, at(14, 59), []).map((r) => r.title), []); assert.deepEqual(dueNow(list, at(15), []).map((r) => r.title), ['Dentist']); assert.deepEqual(dueNow(list, at(15), [list[1].key]), []);
   assert.deepEqual(dueNow(list, new Date(+at(15) + 13 * 3600000), []).map((r) => r.title), ['Buy pens']); assert.equal(todoReminder({ id: 'q', title: 'Other' }, state.todoReminders), undefined);
 });
+
+import { plan, places } from '../js/folder.js';
+test('subject folders: what is copied, brought in, moved and removed', () => {
+  const courses = [{ id: 'os', name: 'Operating Systems' }, { id: 'x', name: 'A/B: "C"' }], pdf = (id, title, courseId, changed = 1) => ({ id, kind: 'pdf', title, courseId, size: 9, changed });
+  const p = places([pdf('1', 'Lab', 'os'), pdf('2', 'lab', 'os'), pdf('3', '..', 'x'), { id: '4', kind: 'text', title: '', text: 'Milk\nEggs', courseId: 'gone' }], courses);
+  assert.deepEqual([...p.at.values()].map((v) => `${v.dir}/${v.name}`), ['Operating Systems/Lab.pdf', 'Operating Systems/lab 2.pdf', 'A B C/Note.pdf', 'No subject/Milk.txt']);
+  const f = (id, dir, name, size = 9, time = 5) => ({ id, dir, name, size, time }), k = (note, want, more) => ({ note, size: 9, time: 5, changed: 1, want, ...more }), does = (...a) => plan(...a, courses).map((t) => [t.do, t.note ?? t.file.id, t.courseId ?? t.dir ?? '']);
+  const n = pdf('1', 'Lab', 'os'), at = 'Operating Systems/Lab.pdf', here = f('a', 'Operating Systems', 'Lab.pdf'), known = { a: k('1', at) };
+  assert.deepEqual(does([n], [], {}), [['write', '1', 'Operating Systems']]);
+  assert.deepEqual(does([n], [here], known), []); assert.deepEqual(does([n], [here], {}), [['same', '1', '']]);
+  assert.deepEqual(does([n], [], known), [['write', '1', 'Operating Systems']]); // a file deleted on the laptop never deletes the note
+  assert.deepEqual(does([], [here], known), [['remove', 'a', '']]); assert.deepEqual(does([], [{ ...here, size: 10 }], known), [['add', 'a', 'os']]);
+  assert.deepEqual(does([n], [f('b', '', 'Lab.pdf')], known), [['moved', '1', '']]); assert.deepEqual(does([n], [f('b', 'operating systems', 'New.pdf')], known), [['moved', '1', 'os']]);
+  assert.deepEqual(does([n], [{ ...here, time: 6 }], known), [['edited', '1', '']]);
+  assert.deepEqual(does([{ ...n, changed: 2 }], [{ ...here, time: 6 }], known), [['add', 'a', 'os'], ['write', '1', 'Operating Systems']]); // both changed: both kept
+  assert.deepEqual(plan([{ ...n, changed: 2 }], [here], known, courses).map((t) => [t.do, t.over]), [['write', 'a']]); assert.deepEqual(plan([{ ...n, title: 'Two' }], [here], known, courses).map((t) => [t.name, t.old]), [['Two.pdf', 'a']]);
+  assert.deepEqual(does([n], [here, f('z', 'x', 'a.zip'), f('q', 'Physics', 'q.pdf')], known), [['add', 'q', '']]); assert.deepEqual(does([n], [here, f('q', '', 'q.pdf')], { ...known, q: { bad: true, size: 9, time: 5 } }), []);
+});

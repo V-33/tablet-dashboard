@@ -115,3 +115,12 @@ The dashboard is in Android's share menu, so notes move with Quick Share and not
 - A Windows laptop needs [Quick Share for Windows](https://www.android.com/intl/en_in/quick-share/with-windows-pc/) and the same Wi-Fi. If the Wi-Fi blocks devices from seeing each other, use the phone's hotspot.
 
 Other apps on the tablet can share to it in the same way.
+
+### Subject folders
+
+**Settings > Data on this tablet > Notes folder > Choose**. Make an empty folder, for example `Documents/Dashboard notes`, and allow it. Every note is then copied there, in a folder named after its subject. Over the USB cable, choose **File transfer** on the tablet and the laptop shows the same folders.
+
+- A PDF, picture or `.txt` file you put into a subject folder becomes a note under that subject. Moving, renaming or editing a file does the same to the note.
+- Deleting a note deletes its copy. Deleting a file does not delete the note: the file is written again.
+- If a note changes in both places, both are kept.
+- This is off until you choose a folder, because other apps with access to files can see it. Files take their space twice.
