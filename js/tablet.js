@@ -2,6 +2,37 @@
 export const tablet = () => globalThis.Tablet;
 export const about = () => { try { return JSON.parse(tablet().about()); } catch { return {}; } };
 
+async function pieces(blob, give) {
+  for (let at = 0; at < blob.size; at += 393216) {
+    const bytes = new Uint8Array(await blob.slice(at, at + 393216).arrayBuffer()); let s = '';
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    if (!give(btoa(s))) return false;
+  }
+  return true;
+}
+
+// Android's share menu: Quick Share to a phone or laptop, or any app you pick.
+export const canShare = () => !!tablet()?.shareStart;
+export async function shareFile(name, blob) {
+  const t = tablet(); if (!t.shareStart(name, blob.type || 'application/octet-stream') || !await pieces(blob, (x) => t.sharePart(x))) throw new Error('not shared'); t.shareEnd();
+}
+// What other apps shared to the dashboard, one file at a time. Each is removed from the waiting place once it is a note.
+export function watchFiles(use, failed) {
+  if (!tablet()?.incoming) return;
+  let busy = false;
+  const get = async () => {
+    if (busy) return; busy = true;
+    try {
+      for (let list; (list = JSON.parse(tablet().incoming())).length;) {
+        const x = list[0];
+        try { const r = await fetch(`__in/${x.id}`); if (!r.ok) throw new Error('could not be opened'); await use(new File([await r.blob()], x.name, { type: x.type }), list.length === 1); } catch (e) { failed(`${x.name || 'That file'} ${/^is /.test(e.message) ? e.message : 'could not be opened'}.`); }
+        tablet().incomingDone(x.id);
+      }
+    } finally { busy = false; }
+  };
+  addEventListener('td-files', (e) => { if (e.detail) failed(e.detail); get(); }); get();
+}
+
 // Saves a file to Downloads. The app takes it in pieces so a large backup does not fill the memory.
 export async function saveFile(name, blob) {
   const t = tablet();
@@ -9,13 +40,7 @@ export async function saveFile(name, blob) {
     const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); return;
   }
-  let ok = t.saveStart(name);
-  for (let at = 0; ok && at < blob.size; at += 393216) {
-    const bytes = new Uint8Array(await blob.slice(at, at + 393216).arrayBuffer()); let s = '';
-    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    ok = t.savePart(btoa(s));
-  }
-  if (!t.saveEnd(ok)) throw new Error('The file could not be saved.');
+  if (!t.saveEnd(t.saveStart(name) && await pieces(blob, (x) => t.savePart(x)))) throw new Error('The file could not be saved.');
 }
 
 // Updates arrive by themselves. They are used at once in standby, and otherwise when you say so or next open the app.

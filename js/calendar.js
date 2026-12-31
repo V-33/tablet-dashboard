@@ -59,7 +59,7 @@ export function calendarScreen({ model }) {
       dayKey(d) === dayKey(t) ? line((t - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 3600000, 'nowline') : '',
       lanes(list.filter((e) => !e.allDay)).map(({ e, lane, of }) => {
         const a = Math.max(0, (e.start - d.setHours(0, 0, 0, 0)) / 3600000), b = Math.min(24, (e.end - d) / 3600000);
-        const n = h('button', { type: 'button', class: `blk ${e.kind} ${model.markOf(e.id)}`, 'aria-label': `${e.title}, ${hhmm(e.start)}`, onclick: () => eventSheet(model, e) }, h('div', null, e.title), h('div', null, hhmm(e.start)));
+        const n = h('button', { type: 'button', class: `blk ${e.kind} ${model.shown(e)}`, 'aria-label': `${e.title}, ${hhmm(e.start)}`, onclick: () => eventSheet(model, e) }, h('div', null, e.title), h('div', null, hhmm(e.start)));
         Object.assign(n.style, { top: pos(a), height: `max(30px, ${(b - a) / (hi - lo) * 100}%)`, left: `${lane / of * 100}%`, width: `calc(${100 / of}% - 3px)` }); return n;
       }))));
   }

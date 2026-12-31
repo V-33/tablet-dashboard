@@ -13,8 +13,9 @@ import { classesScreen } from './classes.js';
 import { examHome, examsScreen } from './exam-screens.js';
 import { receive } from './vtop.js';
 import { importSheet } from './import-sheet.js';
+import { vtopSync } from './vtop-sync.js';
 import { settingsScreen } from './settings.js';
-import { tablet, watchUpdates, watchPictures } from './tablet.js';
+import { tablet, watchUpdates, watchPictures, watchFiles } from './tablet.js';
 
 export function start({ storage, online = true } = {}) {
   const store = openStore(storage), model = makeModel(store, { online });
@@ -37,6 +38,8 @@ export function start({ storage, online = true } = {}) {
     onSleep() { document.getElementById('banner').replaceChildren(); current?.leave?.(); main.replaceChildren(); current = null; setTimeout(() => updates?.onSleep(), 1500); }, // free the screen's memory
   });
   const ctx = { model, go, notify: banner, power, wanted: '', wantedCourse: '', openNote(id) { ctx.wanted = id; go('notes'); }, openCourse(id) { ctx.wantedCourse = id || ''; go('notes'); } };
+
+  const vtop = ctx.vtop = vtopSync({ model, notify: banner, go, review: (text) => importSheet(ctx, text) });
 
   const tabs = Object.entries(screens).map(([k, [label]]) => h('button', { type: 'button', 'data-k': k, onclick: () => go(k) }, icon(k), label));
   rail.append(...tabs, h('button', { type: 'button', class: 'last', onclick: () => power.sleep({ manual: true }) }, s('svg', { width: 26, height: 26, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, s('path', { d: 'M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z' })), 'Standby'),
@@ -76,7 +79,7 @@ export function start({ storage, online = true } = {}) {
     clearTimeout(timer);
     const t = now(), key = hhmm(t);
     if (key !== minute) {
-      minute = key; remind(t); ownReminders(t); if (!power.asleep()) current?.update();
+      minute = key; remind(t); ownReminders(t); vtop.tick(!power.asleep()); if (!power.asleep()) current?.update();
       const every = power.asleep() || power.battery.plugged === false ? 30 : 10;
       if (t - synced >= every * 60000 && !document.hidden) { synced = +t; model.sync(); model.weather(); }
     }
@@ -92,9 +95,10 @@ export function start({ storage, online = true } = {}) {
   root.classList.toggle('calm', !store.state.effects);
   keepFitted(document.getElementById('app'));
   open(); if (online) receive((text) => { power.wake(); importSheet(ctx, text); }); current.ignite?.(); power.start(); tick();
-  addEventListener('td-vtop', (e) => { power.wake(); importSheet(ctx, e.detail); });
+  addEventListener('td-vtop', (e) => { power.wake(); vtop.take(e.detail); });
   updates = watchUpdates({ power, notify: banner }); tablet()?.ready(); handOver();
   watchPictures(async (file, courseId) => { power.wake(); try { ctx.openNote((await importFile(file, courseId)).id); } catch { banner('The picture could not be saved. Storage may be full.'); } });
+  watchFiles(async (file, last) => { power.wake(); const n = await importFile(file); if (last) { ctx.wantedCourse = ''; ctx.openNote(n.id); } }, (text) => { power.wake(); banner(text); });
   return { store, model, power, tick };
 }
 if (!globalThis.DASH_DEMO) {

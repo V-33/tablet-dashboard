@@ -99,7 +99,7 @@ export function homeScreen({ model, go, notify }) {
     set(todayCount, entries.some((e) => e.kind !== 'day') ? `${entries.filter((e) => e.kind !== 'day' && (e.allDay || e.end > t)).length} left` : '');
     if (!entries.length) return todayList.replaceChildren(h('div', { class: 'empty' }, h('p', { class: 'dim' }, store.state.slots.length || model.linked() ? 'Nothing on today.' : 'Add your timetable, or link Google Calendar in Settings.'), store.state.slots.length || model.linked() ? '' : button('Add classes', () => go('classes'))));
     todayList.replaceChildren(...entries.map((e) => {
-      const live = !e.allDay && e.start <= t && e.end > t, past = !e.allDay && e.end <= t, m = model.markOf(e.id);
+      const live = !e.allDay && e.start <= t && e.end > t, past = !e.allDay && e.end <= t, m = model.shown(e);
       const side = m ? [m[0].toUpperCase() + m.slice(1), { attended: 'good', missed: 'warn', cancelled: 'dim' }[m]] : model.needsMark(e, t) ? ['Mark', 'acc'] : [e.place, 'dim'];
       return h('button', { type: 'button', class: `ev ${live ? 'live' : past ? 'past' : ''}`, onclick: () => eventSheet(model, e) }, spanEl('t', e.allDay ? 'Day' : hhmm(e.start)), spanEl('n', e.title), spanEl(`s ${side[1]}`, side[0]));
     }));

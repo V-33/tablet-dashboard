@@ -1,7 +1,7 @@
 import { h, button, confirmSheet } from './ui.js';
 import { listNotes, getFile, deleteNote, saveNote, keepSafe } from './notes-db.js';
 import { newId } from './model.js';
-import { takePicture } from './tablet.js';
+import { takePicture, canShare, shareFile } from './tablet.js';
 
 const MAX_EDGE = 2560, MAX_MB = 100;
 async function shrink(blob, edge, always) {
@@ -14,6 +14,10 @@ async function shrink(blob, edge, always) {
 const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
 
 export async function importFile(file, courseId = '') {
+  if (file.type === 'text/plain' || (!file.type && /\.txt$/i.test(file.name))) {
+    if (file.size > 1e6) throw new Error('is too long for a note');
+    const note = { id: newId(), kind: 'text', title: file.name.replace(/\.txt$/i, ''), text: await file.text(), courseId, changed: Date.now() }; await saveNote(note); return note;
+  }
   const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (!pdf && !file.type.startsWith('image/')) throw new Error('is not a PDF or a picture');
   if (file.size > MAX_MB * 1e6) throw new Error(`is larger than ${MAX_MB} MB`);
@@ -53,6 +57,10 @@ export function notesScreen({ notify, model, wanted, wantedCourse }) {
     const heads = pick.value === 'all' && groups.some(([name]) => name !== 'No subject');
     list.replaceChildren(pick, ...(shown.length ? groups.flatMap(([name, l]) => [heads ? h('h3', null, name) : '', ...l.map(item)]).filter(Boolean) : [h('p', { class: 'dim pad' }, notes.length ? 'No notes for this subject yet.' : 'No notes yet. They stay on this tablet.')]));
   }
+  async function share(n) {
+    const name = nameOf(n).replace(/[\\/:*?"<>|]/g, ' ');
+    try { const b = n.kind === 'text' ? new Blob([n.text], { type: 'text/plain' }) : await getFile(n.id); await shareFile(`${name}.${n.kind === 'text' ? 'txt' : n.kind === 'pdf' ? 'pdf' : b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg'}`, n.kind === 'pdf' ? new Blob([b], { type: 'application/pdf' }) : b); } catch { notify('This note could not be shared.'); }
+  }
   const remove = (n) => confirmSheet('Delete this note?', 'This cannot be undone.', 'Delete', async () => { pending = null; clearTimeout(timer); await deleteNote(n.id); notes = notes.filter((x) => x !== n); show(listed()[0] || null); });
   async function show(n) {
     const run = ++openRun; if (pending && pending !== n) await flush();
@@ -63,15 +71,16 @@ export function notesScreen({ notify, model, wanted, wantedCourse }) {
     const about = h('select', { class: 'field about', 'aria-label': 'Subject', onchange: () => { n.courseId = about.value; if (!listed().includes(n)) choose('all'); later(n); } }, h('option', { value: '' }, 'No subject'), courses.map((c) => h('option', { value: c.id }, c.name)));
     about.value = n.courseId || ''; if (about.selectedIndex < 0) about.value = '';
     const bar = h('div', { class: 'row' }, title, about), del = button('Delete', () => remove(n), 'danger');
+    if (canShare()) bar.append(button('Share', () => share(n)));
     if (n.kind === 'text') {
       const text = h('textarea', { class: 'field', placeholder: 'Write here', 'aria-label': 'Note', oninput: () => { n.text = text.value; later(n); } }); text.value = n.text;
       bar.append(del); return view.replaceChildren(bar, text);
     }
-    const stage = h('div', { class: 'stage' }, h('p', { class: 'dim' }, 'Opening')); view.replaceChildren(bar, stage);
+    const stage = h('div', { class: 'stage' }, h('p', { class: 'dim' }, 'Opening')); const turnRow = h('div', { class: 'row pages' }); view.replaceChildren(bar, stage, n.kind === 'pdf' ? turnRow : '');
     try {
       const blob = await getFile(n.id); if (run !== openRun || gone) return;
       if (!blob) throw new Error('missing');
-      n.kind === 'pdf' ? await showPdf(blob, stage, bar, run) : showImage(blob, stage, bar, n);
+      n.kind === 'pdf' ? await showPdf(blob, stage, turnRow, run) : showImage(blob, stage, bar, n);
     } catch (e) { if (run === openRun) stage.replaceChildren(h('p', { class: 'warn' }, e?.name === 'PasswordException' ? 'This PDF is locked with a password.' : 'This file could not be opened.')); }
     if (run === openRun) bar.append(del);
   }

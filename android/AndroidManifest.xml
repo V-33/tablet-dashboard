@@ -7,9 +7,12 @@
     <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter android:label="Dashboard notes"><action android:name="android.intent.action.SEND"/><action android:name="android.intent.action.SEND_MULTIPLE"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/pdf"/><data android:mimeType="image/*"/><data android:mimeType="text/plain"/></intent-filter>
+      <intent-filter android:label="Dashboard notes"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:scheme="content" android:mimeType="application/pdf"/><data android:scheme="content" android:mimeType="image/*"/></intent-filter>
     </activity>
     <activity android:name=".VtopActivity" android:exported="false" android:label="VTOP" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale" android:windowSoftInputMode="adjustResize"/>
     <provider android:name=".Picture" android:authorities="io.github.v33.dashboard.picture" android:exported="false" android:grantUriPermissions="true"/>
+    <provider android:name=".Shared" android:authorities="io.github.v33.dashboard.shared" android:exported="false" android:grantUriPermissions="true"/>
     <receiver android:name=".Reminders" android:exported="false">
       <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/></intent-filter>
     </receiver>

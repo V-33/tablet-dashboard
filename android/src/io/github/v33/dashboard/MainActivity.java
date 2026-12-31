@@ -55,7 +55,14 @@ public final class MainActivity extends Activity {
     frame = new FrameLayout(this); frame.setBackgroundColor(Color.rgb(0x13, 0x14, 0x16)); setContentView(frame);
     getWindow().setDecorFitsSystemWindows(false);
     frame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() { @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) { v.setPadding(0, 0, 0, in.getInsets(WindowInsets.Type.ime()).bottom); return WindowInsets.CONSUMED; } });
-    fill(); makePage();
+    fill(); makePage(); if (b == null) incoming(getIntent());
+  }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); incoming(i); }
+  /** Files or text sent here from the share menu. */
+  private void incoming(final Intent i) {
+    String a = i == null ? null : i.getAction(); if (a == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+    if (!a.equals(Intent.ACTION_SEND) && !a.equals(Intent.ACTION_SEND_MULTIPLE) && !a.equals(Intent.ACTION_VIEW)) return;
+    new Thread() { @Override public void run() { String bad; try { bad = Shared.take(getApplicationContext(), i); } catch (RuntimeException e) { bad = "That could not be opened."; } tell("td-files", bad); } }.start();
   }
 
   private void makePage() {
@@ -93,6 +100,7 @@ public final class MainActivity extends Activity {
   private WebResourceResponse answer(Uri u) {
     String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1); InputStream in = null;
     if (path.equals("__photo")) { try { in = picture() ? new java.io.FileInputStream(Picture.file(this)) : null; } catch (IOException e) { in = null; } }
+    else if (path.startsWith("__in/")) { try { in = Shared.open(this, path.substring(5)); } catch (IOException e) { in = null; } }
     else if (Updater.safe(path)) {
       if (cable) try { in = new ByteArrayInputStream(Updater.fetch(CABLE + path)); } catch (IOException e) { /* no cable: use the copy in the app */ }
       if (in == null) in = updater.open(path);
@@ -154,11 +162,15 @@ public final class MainActivity extends Activity {
     }
 
     @JavascriptInterface public void openVtop(final String url, final String script) { ui.post(new Runnable() { @Override public void run() { startActivityForResult(new Intent(MainActivity.this, VtopActivity.class).putExtra("url", url).putExtra("script", script), 2); } }); }
-    @JavascriptInterface public void forget() { ui.post(new Runnable() { @Override public void run() { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); VtopActivity.last = null; web.clearCache(true); } }); }
+    /** Opens VTOP and imports as soon as `ready` says you are signed in. The signed-in page is then kept for refreshes. */
+    @JavascriptInterface public void syncVtop(final String url, final String ready, final String script) { ui.post(new Runnable() { @Override public void run() { VtopSession.end(); startActivityForResult(new Intent(MainActivity.this, VtopActivity.class).putExtra("url", url).putExtra("ready", ready).putExtra("script", script), 2); } }); }
+    @JavascriptInterface public void refreshVtop(final String script) { ui.post(new Runnable() { @Override public void run() { VtopSession.read(script, new VtopSession.Got() { @Override public void got(String text) { if (!isDestroyed()) tell("td-vtop-quiet", text); } }); } }); }
+    @JavascriptInterface public void closeVtop() { ui.post(new Runnable() { @Override public void run() { VtopSession.end(); } }); }
+    @JavascriptInterface public void forget() { ui.post(new Runnable() { @Override public void run() { CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush(); VtopActivity.last = null; VtopSession.end(); web.clearCache(true); } }); }
 
     @JavascriptInterface public void ready() { ui.post(new Runnable() { @Override public void run() { ui.removeCallbacks(tooLong); if (!cable) try { updater.good(); } catch (Exception e) { /* tried again next time */ } } }); }
     @JavascriptInterface public String about() {
-      try { return new JSONObject().put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName).put("build", updater.build()).put("auto", getPreferences(0).getBoolean("auto", true)).put("cable", cable).put("photo", picture()).put("pending", updater.pending()).put("status", status).toString(); } catch (Exception e) { return "{}"; }
+      try { return new JSONObject().put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName).put("build", updater.build()).put("auto", getPreferences(0).getBoolean("auto", true)).put("cable", cable).put("photo", picture()).put("vtop", VtopSession.since).put("pending", updater.pending()).put("status", status).toString(); } catch (Exception e) { return "{}"; }
     }
     @JavascriptInterface public void takePhoto() { ui.post(new Runnable() { @Override public void run() {
       getPreferences(0).edit().putBoolean("photo", false).commit(); Picture.file(MainActivity.this).delete();
@@ -166,6 +178,11 @@ public final class MainActivity extends Activity {
       try { startActivityForResult(i, 3); } catch (Exception e) { android.widget.Toast.makeText(MainActivity.this, "The camera could not be opened.", android.widget.Toast.LENGTH_LONG).show(); }
     } }); }
     @JavascriptInterface public void photoDone() { getPreferences(0).edit().putBoolean("photo", false).commit(); Picture.file(MainActivity.this).delete(); }
+    @JavascriptInterface public String incoming() { return Shared.waiting(MainActivity.this).toString(); }
+    @JavascriptInterface public void incomingDone(String id) { Shared.done(MainActivity.this, id); }
+    @JavascriptInterface public boolean shareStart(String name, String type) { return Shared.start(MainActivity.this, name, type); }
+    @JavascriptInterface public boolean sharePart(String base64) { return Shared.part(Base64.decode(base64, Base64.DEFAULT)); }
+    @JavascriptInterface public void shareEnd() { ui.post(new Runnable() { @Override public void run() { Intent i = Shared.send(MainActivity.this); if (i != null) try { startActivity(i); } catch (Exception e) { /* nothing to share with */ } } }); }
     @JavascriptInterface public void setReminders(String list) { Reminders.set(MainActivity.this, list); }
     @JavascriptInterface public void setAuto(boolean on) { getPreferences(0).edit().putBoolean("auto", on).apply(); }
     @JavascriptInterface public void lookForUpdate() { look(); }
@@ -190,6 +207,6 @@ public final class MainActivity extends Activity {
   @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) fill(); }
   @Override protected void onResume() { super.onResume(); showing = open = true; Reminders.clear(this); web.onResume(); ui.post(regular); }
   @Override protected void onPause() { showing = open = false; ui.removeCallbacks(regular); web.onPause(); super.onPause(); }
-  @Override protected void onDestroy() { cable = false; ui.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { cable = false; ui.removeCallbacksAndMessages(null); VtopSession.end(); web.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
 }
