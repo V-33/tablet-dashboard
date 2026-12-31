@@ -18,7 +18,7 @@ export const addTopics = (model, courseId, text) => {
 };
 
 // Takes the place of Home while exam mode is on.
-export function examHome({ model, go, openNote }) {
+export function examHome({ model, go, openNote, openCourse }) {
   const { store } = model, dial = makeDial(); let picked = '', notes = null;
   const top = h('section', { class: 'panel nextexam', 'aria-label': 'Next exam' });
   const column = (title) => { const count = h('span', { class: 'dim' }), fill = h('i'), list = h('div', { class: 'list' }); return { count, fill, list, el: h('section', { class: 'panel todo' }, h('div', { class: 'row between' }, h('h2', null, title), count), h('div', { class: 'bar' }, fill), list) }; };
@@ -28,7 +28,7 @@ export function examHome({ model, go, openNote }) {
   let shown = null;
   const add = () => { if (!entry.value.trim() || !shown) return entry.focus(); const t = entry.value; entry.value = ''; addTopics(model, shown.courseId, t); };
   const addRow = h('div', { class: 'addrow' }, entry, button('Add', add)); cover.el.append(addRow);
-  const notesEl = h('section', { class: 'panel todo' }, h('div', { class: 'row between' }, h('h2', null, 'Notes'), button('All notes', () => go('notes'))), noteList);
+  const notesEl = h('section', { class: 'panel todo' }, h('div', { class: 'row between' }, h('h2', null, 'Notes'), button('Open', () => openCourse(shown?.courseId), '', { 'aria-label': 'Open notes for this subject' })), noteList);
   const strip = h('section', { class: 'panel att', 'aria-label': 'Exam schedule' });
   const el = h('div', { class: 'examhome rise' }, dial.el, top, h('div', { class: 'three' }, cover.el, revise.el, notesEl), strip);
 

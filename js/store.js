@@ -2,7 +2,7 @@
 // separate names so a backup can never pick them up by accident.
 const EMPTY = { name: '', place: null, defaultMin: 75, remindMinutes: 10,
   standbyMinutes: 5, standbyScreen: 'auto', standbyNext: true, nightFrom: '23:00', nightTo: '06:30', effects: true, batteryTips: true,
-  courses: [], slots: [], marks: [], localTasks: [], exams: [], topics: [], days: {}, daysFrom: '', daysTo: '', examMode: false };
+  courses: [], slots: [], marks: [], localTasks: [], exams: [], topics: [], ownEvents: [], todoReminders: [], days: {}, daysFrom: '', daysTo: '', examMode: false };
 const NAMES = { state: 'td.state', bridge: 'td.bridge', cache: 'td.cache' };
 
 export function openStore(storage = localStorage) {
@@ -13,7 +13,7 @@ export function openStore(storage = localStorage) {
   const store = {
     state: read(NAMES.state, EMPTY),
     bridge: read(NAMES.bridge, { url: '', key: '' }),
-    cache: read(NAMES.cache, { events: [], tasks: [], queue: [], syncedAt: 0, weather: null }),
+    cache: read(NAMES.cache, { events: [], tasks: [], queue: [], syncedAt: 0, weather: null, reminded: [] }),
     save(part, change) {
       const next = { ...store[part], ...change };
       storage.setItem(NAMES[part], JSON.stringify(next)); // throws when full, before memory changes

@@ -71,6 +71,8 @@ select.field{appearance:none}
 .todo{flex:1;min-height:0;padding:12px 16px;display:flex;flex-direction:column}
 .todo .list{flex:1;min-height:0;overflow:auto;margin-top:4px}
 .task{width:100%;min-height:51px;display:grid;grid-template-columns:36px 1fr auto;align-items:center;border-top:1px solid var(--line);line-height:1.2;padding:6px 0;transition:color .3s}
+.taskrow{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line)}.taskrow .task{border:0}
+.bell{width:44px;min-height:44px;display:grid;place-items:center;margin-right:-10px;color:var(--dim);opacity:.45}.bell svg{width:20px;height:20px}.bell.on{color:var(--acc);opacity:1}
 .task circle{fill:transparent;stroke:var(--dim);transition:fill .25s,stroke .25s}
 .task path{stroke:#0b0f10;stroke-dasharray:14;stroke-dashoffset:14;transition:stroke-dashoffset .3s .1s}
 .task .x{overflow-wrap:anywhere;background:linear-gradient(currentColor,currentColor) 0 55%/0 1.5px no-repeat;justify-self:start;transition:background-size .35s .1s}
@@ -83,7 +85,7 @@ select.field{appearance:none}
 .course{padding:0 16px;border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between}
 .course:first-child{border-color:transparent}
 .course .n{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.course .p{font-size:38px;line-height:1.1;font-variant-numeric:tabular-nums}.course .s{font-size:17px;white-space:nowrap}
+.course .p{font-size:38px;line-height:1.1;font-variant-numeric:tabular-nums}.course .s{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.course .row{gap:10px}.course .row .p{flex:none}.course .row .s{white-space:normal;overflow:visible;text-align:right;line-height:1.15;min-width:0;text-wrap:balance}
 .gauge{position:relative;height:8px}.gauge .bar{height:8px;border-radius:4px}.gauge .bar i{border-radius:4px}
 .gauge u{position:absolute;top:-4px;width:2px;height:16px;background:var(--ink);transform:translateX(-1px)}
 .empty{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;height:100%;padding:6px 14px}
@@ -113,6 +115,7 @@ select.field{appearance:none}
 .notes .item{width:100%;display:flex;gap:12px;align-items:center;min-height:68px;padding:8px 10px;border-radius:14px}
 .notes .item[aria-current]{background:var(--btn)}
 .notes .item img,.notes .item .ph{width:48px;height:48px;border-radius:9px;object-fit:cover;flex:none;background:var(--well);display:grid;place-items:center;font-size:14px;color:var(--dim)}
+.notes h3{margin:14px 10px 4px;font-size:15px;font-weight:500;color:var(--acc)}.notes .field+h3{margin-top:14px}.notes section>select{width:100%;margin-bottom:8px}
 .notes .item .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .viewer{display:flex;flex-direction:column;min-height:0;padding:14px;gap:12px}
 .viewer textarea{flex:1;background:none;font-size:20px;line-height:1.5}

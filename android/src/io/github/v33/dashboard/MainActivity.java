@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
   static String fromVtop; // tables on their way back from the VTOP screen
   private final Handler ui = new Handler(Looper.getMainLooper());
   private FrameLayout frame; private WebView web; private Updater updater; private ValueCallback<Uri[]> chosen;
-  private volatile boolean cable; private volatile String cableStamp = "", status = ""; private volatile boolean checking; private boolean showing;
+  private volatile boolean cable; private volatile String cableStamp = "", status = ""; private volatile boolean checking; private boolean showing; static volatile boolean open; // open: the page itself can show a reminder
   private OutputStream saving; private Uri savingTo;
 
   @Override protected void onCreate(Bundle b) {
@@ -92,7 +92,8 @@ public final class MainActivity extends Activity {
   static { String[] t = { "html", "text/html", "js", "text/javascript", "mjs", "text/javascript", "css", "text/css", "svg", "image/svg+xml", "png", "image/png", "woff2", "font/woff2", "wasm", "application/wasm", "webmanifest", "application/manifest+json", "json", "application/json" }; for (int i = 0; i < t.length; i += 2) TYPES.put(t[i], t[i + 1]); }
   private WebResourceResponse answer(Uri u) {
     String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1); InputStream in = null;
-    if (Updater.safe(path)) {
+    if (path.equals("__photo")) { try { in = picture() ? new java.io.FileInputStream(Picture.file(this)) : null; } catch (IOException e) { in = null; } }
+    else if (Updater.safe(path)) {
       if (cable) try { in = new ByteArrayInputStream(Updater.fetch(CABLE + path)); } catch (IOException e) { /* no cable: use the copy in the app */ }
       if (in == null) in = updater.open(path);
     }
@@ -101,6 +102,7 @@ public final class MainActivity extends Activity {
     return new WebResourceResponse(type, type.startsWith("text/") || type.endsWith("json") ? "utf-8" : null, ok ? 200 : 404, ok ? "OK" : "Not Found", Collections.singletonMap("Cache-Control", "no-store"), in);
   }
 
+  private boolean picture() { return getPreferences(0).getBoolean("photo", false) && Picture.file(this).length() > 0; }
   private void tell(final String event, final String detail) { ui.post(new Runnable() { @Override public void run() { web.evaluateJavascript("dispatchEvent(new CustomEvent(" + JSONObject.quote(event) + ",{detail:" + JSONObject.quote(detail) + "}))", null); } }); }
   private void look() {
     if (checking) return; checking = true;
@@ -156,8 +158,15 @@ public final class MainActivity extends Activity {
 
     @JavascriptInterface public void ready() { ui.post(new Runnable() { @Override public void run() { ui.removeCallbacks(tooLong); if (!cable) try { updater.good(); } catch (Exception e) { /* tried again next time */ } } }); }
     @JavascriptInterface public String about() {
-      try { return new JSONObject().put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName).put("build", updater.build()).put("auto", getPreferences(0).getBoolean("auto", true)).put("cable", cable).put("pending", updater.pending()).put("status", status).toString(); } catch (Exception e) { return "{}"; }
+      try { return new JSONObject().put("app", getPackageManager().getPackageInfo(getPackageName(), 0).versionName).put("build", updater.build()).put("auto", getPreferences(0).getBoolean("auto", true)).put("cable", cable).put("photo", picture()).put("pending", updater.pending()).put("status", status).toString(); } catch (Exception e) { return "{}"; }
     }
+    @JavascriptInterface public void takePhoto() { ui.post(new Runnable() { @Override public void run() {
+      getPreferences(0).edit().putBoolean("photo", false).commit(); Picture.file(MainActivity.this).delete();
+      Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, Picture.URI).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(android.content.ClipData.newRawUri("", Picture.URI));
+      try { startActivityForResult(i, 3); } catch (Exception e) { android.widget.Toast.makeText(MainActivity.this, "The camera could not be opened.", android.widget.Toast.LENGTH_LONG).show(); }
+    } }); }
+    @JavascriptInterface public void photoDone() { getPreferences(0).edit().putBoolean("photo", false).commit(); Picture.file(MainActivity.this).delete(); }
+    @JavascriptInterface public void setReminders(String list) { Reminders.set(MainActivity.this, list); }
     @JavascriptInterface public void setAuto(boolean on) { getPreferences(0).edit().putBoolean("auto", on).apply(); }
     @JavascriptInterface public void lookForUpdate() { look(); }
     @JavascriptInterface public void applyUpdate() { ui.post(new Runnable() { @Override public void run() { try { updater.apply(); status = ""; } catch (Exception e) { return; } open(); } }); }
@@ -170,6 +179,8 @@ public final class MainActivity extends Activity {
       Uri[] got = null;
       if (result == RESULT_OK && data != null) { if (data.getClipData() != null) { got = new Uri[data.getClipData().getItemCount()]; for (int i = 0; i < got.length; i++) got[i] = data.getClipData().getItemAt(i).getUri(); } else if (data.getData() != null) got = new Uri[] { data.getData() }; }
       chosen.onReceiveValue(got); chosen = null;
+    } else if (ask == 3) {
+      if (result == RESULT_OK) { getPreferences(0).edit().putBoolean("photo", true).commit(); tell("td-photo", ""); } else Picture.file(this).delete();
     } else if (ask == 2 && fromVtop != null) { tell("td-vtop", fromVtop); fromVtop = null; }
   }
   private void fill() {
@@ -177,8 +188,8 @@ public final class MainActivity extends Activity {
     c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide(WindowInsets.Type.systemBars());
   }
   @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) fill(); }
-  @Override protected void onResume() { super.onResume(); showing = true; web.onResume(); ui.post(regular); }
-  @Override protected void onPause() { showing = false; ui.removeCallbacks(regular); web.onPause(); super.onPause(); }
+  @Override protected void onResume() { super.onResume(); showing = open = true; Reminders.clear(this); web.onResume(); ui.post(regular); }
+  @Override protected void onPause() { showing = open = false; ui.removeCallbacks(regular); web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { cable = false; ui.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
 }

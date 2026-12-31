@@ -6,6 +6,7 @@ import { examEnd } from './exams.js';
 import { getWeather } from './weather.js';
 import { newId } from './ids.js';
 import { now, addDays } from './clock.js';
+import { allReminders } from './reminders.js';
 
 export { newId } from './ids.js';
 
@@ -17,9 +18,13 @@ export function makeModel(store, { online = true } = {}) {
     entries(day) {
       const names = new Map(store.state.courses.map((c) => [c.id, c.name]));
       const exams = store.state.exams.map((x) => ({ id: `exam:${x.id}`, title: `${names.get(x.courseId) || ''} exam`.trim(), place: x.venue, start: `${x.date}T${x.start}`, end: x.end ? `${x.date}T${x.end}` : +examEnd(x) }));
-      return entriesFor(day, { slots: store.state.slots, courses: store.state.courses, days: store.state.days, events: [...store.cache.events, ...exams] })
+      const own = store.state.ownEvents.map((x) => ({ id: `own:${x.id}`, title: x.title, allDay: !x.start, start: x.start ? `${x.date}T${x.start}` : x.date, end: x.start ? `${x.date}T${x.end}` : dayKey(addDays(new Date(`${x.date}T12:00`), 1)) }));
+      return entriesFor(day, { slots: store.state.slots, courses: store.state.courses, days: store.state.days, events: [...store.cache.events, ...own, ...exams] })
         .map((e) => (String(e.id).startsWith('exam:') ? { ...e, kind: 'exam' } : e));
     },
+    reminders: () => allReminders(store.state, m.tasks()),
+    reminded(list) { store.save('cache', { reminded: [...store.cache.reminded, ...list.map((r) => r.key)].slice(-100) }); },
+    quiet(list) { const past = list.filter((r) => r.at && r.at <= now()); if (past.length) m.reminded(past); }, // set for a time already gone: say nothing
     markOf: (id) => store.state.marks.find((x) => x.id === id)?.status || '',
     mark(entry, status) {
       const rest = store.state.marks.filter((x) => x.id !== entry.id);

@@ -27,3 +27,20 @@ export function watchUpdates({ power, notify }) {
   if (was) power.sleep({ off: was === 'off' });
   return { onSleep: () => { if (about().pending) use(); } };
 }
+
+// The app's camera hands the picture to this page only. It never enters the gallery.
+export function takePicture(courseId, input) {
+  if (!tablet()?.takePhoto) { input.click(); return; }
+  localStorage.setItem('td-photo-subject', courseId); tablet().takePhoto(); // Android may close the app while the camera is open
+}
+export function watchPictures(use) {
+  if (!tablet()?.takePhoto) return;
+  let busy = false;
+  const get = async () => {
+    if (busy || !about().photo) return; busy = true; const r = await fetch('__photo'), blob = await r.blob(), t = new Date();
+    const name = `Picture ${t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${t.getHours()}.${String(t.getMinutes()).padStart(2, '0')}`, subject = localStorage.getItem('td-photo-subject') || '';
+    if (r.ok && blob.size) await use(new File([blob], `${name}.jpg`, { type: 'image/jpeg' }), subject);
+    tablet().photoDone(); localStorage.removeItem('td-photo-subject'); busy = false;
+  };
+  addEventListener('td-photo', get); get();
+}
